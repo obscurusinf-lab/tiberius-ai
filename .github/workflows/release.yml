@@ -1,0 +1,30 @@
+# Выпуск: тег v* → GitHub сам собирает установщик из кода этого коммита и выкладывает его в Releases.
+# Так видно, что Tiberius-Setup-*.exe собран из открытого кода, а не на чьём-то компьютере.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: NSIS
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis unzip
+      - name: Сборка установщика
+        run: bash studio/setup/build.sh
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd studio/setup
+          EXE=$(ls Tiberius-Setup-*.exe)
+          sha256sum "$EXE" > "$EXE.sha256"
+          SHA=$(cut -d' ' -f1 "$EXE.sha256")
+          VER="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v v="## $VER" 'index($0, v) == 1 {f=1; next} /^## / {f=0} f' ../../CHANGES.md)
+          printf '%s\n\n**Скачать:** `%s` ниже, в Assets (Windows).\nSHA-256: `%s`\n\nСобран GitHub Actions из коммита %s этого репозитория.\nУстановщик не подписан: Windows покажет «неизвестный издатель» → «Подробнее» → «Выполнить в любом случае».\n' \
+            "$NOTES" "$EXE" "$SHA" "$GITHUB_SHA" > notes.md
+          gh release create "$GITHUB_REF_NAME" "$EXE" "$EXE.sha256" --title "Тиберий $VER" --notes-file notes.md
