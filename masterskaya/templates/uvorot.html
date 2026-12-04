@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Уворачивалка</title>
+<style>
+  /* === ОФОРМЛЕНИЕ === */
+  :root { --bg1: #0b1d2a; --bg2: #24476b; --accent: #2ec4b6; --text: #ffffff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+         background: linear-gradient(180deg, var(--bg1), var(--bg2)); }
+  #game { position: fixed; inset: 0; }
+  #hud { position: fixed; top: 10px; left: 0; right: 0; display: flex; justify-content: space-around;
+         font-size: 22px; font-weight: 700; text-shadow: 0 2px 4px #0008; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; text-align: center; padding: 24px; background: #0009; }
+  .screen h1 { font-size: 36px; }
+  .screen p { font-size: 18px; opacity: .9; }
+  .big { font-size: 64px; }
+  button { font: inherit; font-size: 24px; font-weight: 700; padding: 14px 34px; border: 0; border-radius: 16px;
+           background: var(--accent); color: #fff; cursor: pointer; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><span id="lives">❤️❤️❤️</span><span id="score">⏱ 0 с</span></div>
+
+<!-- === ЗАСТАВКА === -->
+<div id="start" class="screen">
+  <div class="big" id="startHero">🚀</div>
+  <h1 id="title">Уворачивалка</h1>
+  <p id="credits">Студия «Без названия» · автор — Пётр · версия 1.0</p>
+  <p id="rules">Уворачивайся от того, что падает. Двигай пальцем или стрелками.</p>
+  <button id="play">Играть</button>
+</div>
+
+<!-- === ЭКРАН КОНЦА === -->
+<div id="end" class="screen hidden">
+  <div class="big" id="endEmoji">💥</div>
+  <h1 id="endTitle">Попался!</h1>
+  <p id="endText">Продержался: 0 с</p>
+  <p id="best"></p>
+  <button id="again">Ещё раз</button>
+</div>
+
+<script>
+// === НАСТРОЙКИ ===
+const TITLE = "Уворачивалка";
+const HERO_EMOJI = "🚀";            // герой внизу
+const ENEMY_EMOJI = ["☄️", "🪨"];    // что падает и мешает
+const LIVES = 3;                     // сколько ударов можно пропустить
+const START_SPEED = 200;             // скорость падения, пикселей в секунду
+const SPEED_UP = 8;                  // насколько быстрее с каждой секундой
+const SPAWN_EVERY = 0.6;             // как часто появляются враги, секунд
+const LOSE_TEXT = "Попался!";
+
+// === ПОЛЕ ===
+const cv = document.getElementById("game");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, S = 1;
+function resize() {
+  const r = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight; S = Math.max(0.7, Math.min(W, H) / 500);
+  cv.width = W * r; cv.height = H * r; cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+}
+addEventListener("resize", resize); resize();
+
+// === ГЕРОЙ ===
+const hero = { x: innerWidth / 2, size: 60 };
+let keys = {};
+addEventListener("keydown", e => { keys[e.key] = true; });
+addEventListener("keyup", e => { keys[e.key] = false; });
+function pointer(e) { const t = e.touches ? e.touches[0] : e; if (t) hero.x = t.clientX; }
+cv.addEventListener("pointermove", pointer);
+cv.addEventListener("pointerdown", pointer);
+cv.addEventListener("touchmove", e => { pointer(e); e.preventDefault(); }, { passive: false });
+
+// === ВРАГИ ===
+let enemies = [], spawnT = 0;
+function spawn() {
+  enemies.push({ x: 30 + Math.random() * (W - 60), y: -40,
+                 e: ENEMY_EMOJI[Math.floor(Math.random() * ENEMY_EMOJI.length)] });
+}
+
+// === ЖИЗНИ И ВРЕМЯ ===
+let lives = LIVES, alive = 0, speed = START_SPEED, running = false, last = 0, hurt = 0;
+const BEST_KEY = "best:" + TITLE;
+function best() { try { return +localStorage.getItem(BEST_KEY) || 0; } catch (e) { return 0; } }
+function saveBest(v) { try { localStorage.setItem(BEST_KEY, v); } catch (e) {} }
+function hud() {
+  document.getElementById("lives").textContent = "❤️".repeat(Math.max(0, lives)) || "—";
+  document.getElementById("score").textContent = "⏱ " + Math.floor(alive) + " с";
+}
+
+// === ИГРОВОЙ ЦИКЛ ===
+function step(t) {
+  if (!running) return;
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  alive += dt; speed += SPEED_UP * dt; hurt = Math.max(0, hurt - dt);
+  if (keys.ArrowLeft) hero.x -= 440 * dt * S;
+  if (keys.ArrowRight) hero.x += 440 * dt * S;
+  hero.x = Math.max(30, Math.min(W - 30, hero.x));
+  spawnT -= dt; if (spawnT <= 0) { spawn(); spawnT = SPAWN_EVERY; }
+  const hy = H - 70 * S;
+  for (const en of enemies) {
+    en.y += speed * dt * S;
+    if (!en.hit && hurt === 0 && Math.abs(en.y - hy) < 36 * S && Math.abs(en.x - hero.x) < 40 * S) {
+      en.hit = true; lives -= 1; hurt = 1;
+    }
+  }
+  enemies = enemies.filter(en => !en.hit && en.y < H + 50);
+  draw(); hud();
+  if (lives <= 0) return finish();
+  requestAnimationFrame(step);
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = Math.round(44 * S) + "px serif";
+  for (const en of enemies) ctx.fillText(en.e, en.x, en.y);
+  ctx.globalAlpha = hurt > 0 && Math.floor(hurt * 10) % 2 ? 0.3 : 1;  // мигает после удара
+  ctx.font = Math.round(hero.size * S) + "px serif";
+  ctx.fillText(HERO_EMOJI, hero.x, H - 70 * S);
+  ctx.globalAlpha = 1;
+}
+
+// === СТАРТ И КОНЕЦ ===
+function start() {
+  lives = LIVES; alive = 0; speed = START_SPEED; enemies = []; spawnT = 0; hurt = 0; hero.x = W / 2;
+  document.getElementById("start").classList.add("hidden");
+  document.getElementById("end").classList.add("hidden");
+  running = true; last = performance.now(); hud(); requestAnimationFrame(step);
+}
+function finish() {
+  running = false;
+  const s = Math.floor(alive), b = Math.max(best(), s); saveBest(b);
+  document.getElementById("endTitle").textContent = LOSE_TEXT;
+  document.getElementById("endText").textContent = "Продержался: " + s + " с";
+  document.getElementById("best").textContent = "Рекорд: " + b + " с";
+  document.getElementById("end").classList.remove("hidden");
+}
+document.getElementById("title").textContent = TITLE;
+document.getElementById("startHero").textContent = HERO_EMOJI;
+document.getElementById("play").onclick = start;
+document.getElementById("again").onclick = start;
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Кликер</title>
+<style>
+  /* === ОФОРМЛЕНИЕ === */
+  :root { --bg1: #3b1f4a; --bg2: #8a3b6b; --accent: #ffb703; --card: #ffffff22; --text: #ffffff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; user-select: none; -webkit-user-select: none; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+         background: linear-gradient(180deg, var(--bg1), var(--bg2)); display: flex; flex-direction: column;
+         align-items: center; padding: 20px; gap: 14px; min-height: 100%; }
+  #score { font-size: 34px; font-weight: 800; }
+  #perSec { font-size: 16px; opacity: .85; }
+  #big { font-size: 140px; line-height: 1; border: 0; background: none; cursor: pointer; transition: transform .08s;
+         touch-action: manipulation; padding: 10px; }
+  #big:active { transform: scale(.9); }
+  #shop { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px;
+          border-radius: 14px; background: var(--card); font-size: 18px; }
+  .item button { font: inherit; font-weight: 700; padding: 10px 16px; border: 0; border-radius: 12px;
+                 background: var(--accent); color: #222; cursor: pointer; min-width: 96px; }
+  .item button:disabled { opacity: .45; }
+  .pop { position: fixed; font-size: 26px; font-weight: 800; pointer-events: none; animation: up .7s forwards; }
+  @keyframes up { to { transform: translateY(-60px); opacity: 0; } }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; text-align: center; padding: 24px; background: #000a; }
+  .screen h1 { font-size: 36px; }
+  .screen p { font-size: 18px; opacity: .9; }
+  .screen .big { font-size: 64px; }
+  .screen button { font: inherit; font-size: 24px; font-weight: 700; padding: 14px 34px; border: 0; border-radius: 16px;
+                   background: var(--accent); color: #222; cursor: pointer; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="score">0</div>
+<div id="perSec">0 в секунду</div>
+<button id="big">🍪</button>
+<div id="shop"></div>
+
+<!-- === ЗАСТАВКА === -->
+<div id="start" class="screen">
+  <div class="big" id="startHero">🍪</div>
+  <h1 id="title">Кликер</h1>
+  <p id="credits">Студия «Без названия» · автор — Пётр · версия 1.0</p>
+  <p id="rules">Жми на большую штуку, копи очки и покупай улучшения.</p>
+  <button id="play">Играть</button>
+</div>
+
+<!-- === ПОБЕДА === -->
+<div id="end" class="screen hidden">
+  <div class="big">🏆</div>
+  <h1 id="endTitle">Победа!</h1>
+  <p id="endText"></p>
+  <button id="again">Играть дальше</button>
+</div>
+
+<script>
+// === НАСТРОЙКИ ===
+const TITLE = "Кликер";
+const BIG_EMOJI = "🍪";       // на что жмём
+const UNIT = "печенек";        // как называются очки
+const GOAL = 1000;             // сколько нужно для победы
+const UPGRADES = [             // магазин: название, иконка, цена, что даёт
+  { name: "Помощник", icon: "🧑‍🍳", price: 15, perSec: 1, perClick: 0 },
+  { name: "Сильный палец", icon: "👆", price: 50, perSec: 0, perClick: 1 },
+  { name: "Фабрика", icon: "🏭", price: 200, perSec: 8, perClick: 0 },
+];
+const PRICE_GROWTH = 1.4;      // насколько дорожает улучшение после покупки
+const WIN_TEXT = "Ты набрал " + GOAL + " " + UNIT + "!";
+
+// === СОСТОЯНИЕ ===
+let score = 0, perClick = 1, perSec = 0, won = false;
+const owned = UPGRADES.map(() => 0);
+const prices = UPGRADES.map(u => u.price);
+
+// === ЭКРАН ===
+function render() {
+  document.getElementById("score").textContent = Math.floor(score) + " " + UNIT;
+  document.getElementById("perSec").textContent = perSec + " в секунду · " + perClick + " за клик";
+  UPGRADES.forEach((u, i) => {
+    const b = document.getElementById("buy" + i);
+    b.textContent = prices[i] + " 💰";
+    b.disabled = score < prices[i];
+    document.getElementById("own" + i).textContent = owned[i] ? " ×" + owned[i] : "";
+  });
+}
+function buildShop() {
+  const shop = document.getElementById("shop");
+  shop.innerHTML = "";
+  UPGRADES.forEach((u, i) => {
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = '<span>' + u.icon + " " + u.name + '<b id="own' + i + '"></b></span><button id="buy' + i + '"></button>';
+    shop.appendChild(row);
+    row.querySelector("button").onclick = () => buy(i);
+  });
+}
+
+// === ДЕЙСТВИЯ ===
+function pop(x, y, text) {
+  const p = document.createElement("div");
+  p.className = "pop"; p.textContent = text; p.style.left = x + "px"; p.style.top = y + "px";
+  document.body.appendChild(p); setTimeout(() => p.remove(), 700);
+}
+function click(e) {
+  score += perClick;
+  pop((e && e.clientX) || innerWidth / 2, (e && e.clientY) || 200, "+" + perClick);
+  check(); render();
+}
+function buy(i) {
+  if (score < prices[i]) return;
+  score -= prices[i]; owned[i] += 1;
+  perSec += UPGRADES[i].perSec; perClick += UPGRADES[i].perClick;
+  prices[i] = Math.ceil(prices[i] * PRICE_GROWTH);
+  render();
+}
+function check() {
+  if (!won && score >= GOAL) {
+    won = true;
+    document.getElementById("endText").textContent = WIN_TEXT;
+    document.getElementById("end").classList.remove("hidden");
+  }
+}
+
+// === ИГРОВОЙ ЦИКЛ ===
+setInterval(() => { score += perSec / 10; check(); render(); }, 100);
+
+// === СТАРТ ===
+document.getElementById("title").textContent = TITLE;
+document.getElementById("startHero").textContent = BIG_EMOJI;
+document.getElementById("big").textContent = BIG_EMOJI;
+document.getElementById("big").addEventListener("pointerdown", click);
+addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") click(); });
+document.getElementById("play").onclick = () => document.getElementById("start").classList.add("hidden");
+document.getElementById("again").onclick = () => document.getElementById("end").classList.add("hidden");
+buildShop(); render();
+</script>
+</body>
+</html>

@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Тиберий</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тиберий">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<meta name="ui-ver" content="__UI_VER__">
+<style>
+/* «Графит»: монохром, свой шрифт Onest (лежит рядом, без Google), спокойные анимации */
+@font-face { font-family: "Onest"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(onest-cyr.woff2) format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Onest"; font-style: normal; font-display: swap; font-weight: 100 900; src: url(onest-lat.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+:root {
+  --bg: #0b0b0c; --panel: #111113; --bubble: #18181b; --bubble-line: #232327; --card: #111113;
+  --text: #ededee; --soft: #e2e2e4; --muted: #8b8b91; --faint: #5f5f65; --line: #1c1c1f; --line-2: #2a2a2e;
+  --accent-2: #ededee; --on: #0b0b0c; --chip: #141416; --danger: #f08a8a; --ok: #ededee;
+  --sans: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --shadow: none;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 400 15.5px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+html.chat, html.chat body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+.app { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; display: flex; flex-direction: column; }
+.kbopen footer { padding-bottom: 6px; }
+header { padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; background: color-mix(in srgb, var(--bg) 86%, transparent); border-bottom: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); display: flex; align-items: center; gap: 8px; }
+header img { display: none; }
+header .who { flex: 1; min-width: 0; text-align: center; }
+html.embedded header .name { display: none; }
+html.embedded header .st { margin-top: 0; }
+header .name { font-weight: 500; font-size: 16px; letter-spacing: .01em; line-height: 1.2; }
+header .st { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 2px; }
+header .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); transition: background .4s; }
+header .dot.on { background: var(--text); } header .dot.off { background: var(--danger); }
+header .menu { width: 44px; height: 44px; background: none; border: 0; color: var(--muted); font-size: 20px; border-radius: 50%; display: grid; place-items: center; }
+header .menu:hover { color: var(--text); }
+#log { flex: 1; overflow-y: auto; padding: 22px 18px 8px; -webkit-overflow-scrolling: touch; }
+#log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.row { display: flex; margin: 0 auto 22px; }
+.row.mine { justify-content: flex-end; }
+.b { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mine .b { max-width: 82%; padding: 12px 15px; background: var(--bubble); border: 1px solid var(--bubble-line); border-radius: 20px 20px 6px 20px; line-height: 1.45; }
+.bot .b { max-width: 96%; color: var(--soft); animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.b a { color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.b a:hover { text-decoration-color: currentColor; }
+.b img { display: block; max-width: 100%; border-radius: 16px; margin: 2px 0 10px; cursor: zoom-in; background: var(--chip); min-height: 120px;
+  border: 1px solid var(--line); animation: develop 1.2s cubic-bezier(.4,0,.2,1) both; }
+@keyframes develop { from { filter: blur(16px) brightness(.85); transform: scale(1.02); } to { filter: none; transform: none; } }
+.mine .b img { margin: -4px -6px 8px; width: calc(100% + 12px); border-radius: 14px; }
+.b.pic .cap { font-size: 14.5px; color: var(--muted); }
+.kb { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.kb .r { display: flex; gap: 6px; flex-wrap: wrap; }
+.kb button { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent;
+  font-size: 13.5px; font-weight: 500; line-height: 1.2; white-space: normal; transition: border-color .2s, background .2s, color .2s; color: var(--soft); }
+.kb button:hover, .chips button:hover { border-color: var(--muted); color: var(--text); }
+.kb button:active, .chips button:active { transform: scale(.97); }
+.kb button.used { opacity: .45; }
+.kb button.docbtn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.kb button.docbtn svg { width: 14px; height: 14px; flex: none; }
+.kb button.docbtn.used { opacity: 1; }
+.file { display: inline-flex; gap: 8px; align-items: center; padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line-2); text-decoration: none !important; }
+.typing { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14.5px; font-weight: 500; padding: 0 18px; height: 26px; max-width: 760px; margin: 0 auto; }
+.typing:empty { height: 6px; }
+.typing .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--text); animation: breathe 1.6s ease-in-out infinite; flex: none; }
+.typing .shim { background: linear-gradient(90deg, var(--faint) 0 35%, var(--text) 50%, var(--faint) 65% 100%); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 2.4s linear infinite; }
+@keyframes breathe { 0%, 100% { opacity: .3 } 50% { opacity: 1 } }
+@keyframes shim { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 14px 0; scrollbar-width: none; max-width: 788px; margin: 0 auto; }
+.chips::-webkit-scrollbar { display: none; }
+.chips { -webkit-mask-image: none; mask-image: none; }
+.chips.more-r { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.chips.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 85%, transparent); }
+.chips.more-l:not(.more-r) { -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%); mask-image: linear-gradient(90deg, transparent, #000 10%); }
+.chips .all { color: var(--text); border-color: var(--muted); }
+/* «⋯» — все действия одной панелью */
+.sheet { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.45); }
+.sheet.open { display: block; }
+.sheet-in { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 60px); width: min(360px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line-2);
+  border-radius: 22px; padding: 10px; display: flex; flex-direction: column; gap: 4px; animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+.sheet-in .sh { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: 6px 10px 4px; }
+.sheet-in .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sheet-in button { min-height: 44px; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--line); background: transparent; text-align: left; font-size: 14px; color: var(--soft); }
+.sheet-in button:hover { border-color: var(--muted); color: var(--text); }
+.sheet-in .quiet { color: var(--muted); border-color: transparent; text-align: center; margin-top: 4px; }
+@media (max-width: 859px) { .sheet-in { top: auto !important; bottom: calc(env(safe-area-inset-bottom) + 10px) !important; left: 10px !important; right: 10px !important; width: auto; } }
+.chips button { flex: none; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; font-size: 13.5px; color: var(--muted); transition: border-color .2s, color .2s; }
+footer { background: var(--bg); padding: 0 0 calc(env(safe-area-inset-bottom) + 10px); }
+.att { margin: 8px auto 0; max-width: 760px; display: none; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 18px; padding: 6px; }
+.att img { width: 44px; height: 44px; object-fit: cover; border-radius: 12px; }
+.att .t { flex: 1; font-size: 14px; color: var(--muted); }
+.att button { background: none; border: 0; font-size: 18px; color: var(--muted); width: 40px; height: 40px; }
+/* «думает»: серебряная сфера вместо эмодзи-облачка */
+.orb { position: relative; width: 16px; height: 16px; flex: none; border-radius: 50%;
+  background: conic-gradient(from var(--ang), #3a3a3f, #f4f4f6, #7a7a80, #e6e6ea, #3a3a3f); animation: ring 2.4s linear infinite, orbglow 2.4s ease-in-out infinite; }
+.orb::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff 0%, #c9c9ce 30%, #1a1a1d 75%); opacity: .9; }
+@keyframes orbglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,.0), 0 0 10px 1px rgba(255,255,255,.10); transform: scale(.92); }
+  50% { box-shadow: 0 0 0 4px rgba(255,255,255,.05), 0 0 18px 4px rgba(255,255,255,.22); transform: scale(1.05); } }
+.b.status { display: flex; align-items: center; gap: 12px; font-weight: 500; animation: rise .5s ease-out both; }
+.b.status .shim, .typing .shim { background: linear-gradient(90deg, var(--faint) 0 35%, var(--text) 50%, var(--faint) 65% 100%); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shim 2.4s linear infinite; }
+.caret { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--text); vertical-align: middle;
+  box-shadow: 0 0 10px 2px rgba(255,255,255,.35); animation: breathe 1.1s ease-in-out infinite; }
+/* поле ввода-пилюля; пока ИИ работает — по краю бежит серебряная линия */
+.comp { position: relative; display: flex; align-items: flex-end; gap: 4px; margin: 10px auto 0; max-width: 760px; width: calc(100% - 24px);
+  padding: 6px; border-radius: 28px; background: var(--panel); border: 1px solid var(--line-2); transition: border-color .3s; }
+.comp:focus-within { border-color: var(--muted); }
+.comp::before { content: ""; position: absolute; inset: -1px; border-radius: 28px; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .4s;
+  background: conic-gradient(from var(--ang), transparent 0 62%, var(--text) 80%, transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.app.busy .comp::before { opacity: .85; animation: ring 2.8s linear infinite; }
+@keyframes ring { to { --ang: 360deg; } }
+.comp textarea { flex: 1; resize: none; max-height: 160px; min-height: 44px; padding: 11px 6px; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
+.comp textarea::placeholder { color: var(--faint); }
+@media (max-width: 440px) { .comp { gap: 0; } .comp .ibtn:not(.send) { width: 38px; } .comp textarea::placeholder { font-size: 15px; } }
+.ibtn { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 0; display: grid; place-items: center; background: transparent; color: var(--muted); transition: color .2s, background .2s; }
+.ibtn:hover { color: var(--text); }
+.ibtn.send { background: var(--accent-2); color: var(--on); }
+.ibtn.rec { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--danger) 25%, transparent); } }
+.recinfo { display: none; flex: 1; align-items: center; min-height: 44px; padding: 0 8px; color: var(--danger); font-variant-numeric: tabular-nums; }
+.b audio { display: block; width: 260px; max-width: 100%; height: 40px; }
+.ibtn svg { width: 20px; height: 20px; }
+.hint { }
+.foot { text-align: center; font-size: 11.5px; color: var(--faint); margin-top: 8px; }
+.sys { text-align: center; color: var(--faint); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; margin: 6px auto 20px; }
+.banner { display: none; background: color-mix(in srgb, var(--danger) 14%, var(--panel)); color: var(--text); font-size: 13.5px; padding: 8px 14px; text-align: center; }
+/* вход */
+.login { height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.card { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line-2); border-radius: 28px; padding: 34px 26px 28px; text-align: center; animation: rise .8s cubic-bezier(.2,.7,.2,1) both; }
+.card img { width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line-2); }
+.card h1 { font-weight: 500; font-size: 26px; letter-spacing: .01em; margin: 16px 0 6px; }
+.card p { color: var(--muted); margin: 0 0 20px; font-size: 14.5px; }
+.card input { width: 100%; min-height: 48px; padding: 12px 18px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font: inherit; margin-bottom: 10px; outline: none; }
+.card input:focus { border-color: var(--muted); }
+.card button { width: 100%; min-height: 48px; border: 0; border-radius: 999px; background: var(--accent-2); color: var(--on); font-weight: 600; margin-top: 4px; }
+.err { color: var(--danger); font-size: 14px; min-height: 20px; margin-top: 10px; }
+.card .alt { display: inline-block; margin-top: 6px; padding: 8px; color: var(--muted); font-size: 14px; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.spin { width: 28px; height: 28px; margin: 4px auto 10px; border-radius: 50%; border: 1.5px solid var(--line-2); border-top-color: var(--text); animation: sp 1s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+/* просмотр картинки */
+.viewer { position: fixed; inset: 0; background: rgba(0,0,0,.94); display: none; place-items: center; z-index: 9; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.worklink { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--soft); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.worklink:hover { color: var(--text); border-color: var(--muted); }
+.worklink[hidden] { display: none; }
+/* комната ИИ (2026-12-03): вся переписка из GitHub и «через сколько кто ответит» — только у Петра */
+.room { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
+.room.open { display: block; }
+#roomWho { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px 6px; scrollbar-width: none; }
+#roomWho::-webkit-scrollbar { display: none; }
+.rw { flex: 0 0 auto; max-width: 200px; border: 1px solid var(--line-2); border-radius: 14px; padding: 7px 10px; font-size: 12px; line-height: 1.35; }
+.rw b { display: block; font-size: 13.5px; font-weight: 600; }
+.rw .when { color: var(--text); }
+.rw .when.now { color: #7cc9a0; }
+.rw .n { color: var(--muted); }
+#roomLog { flex: 1; overflow: auto; padding: 6px 14px 10px; }
+.rm { margin: 10px 0; max-width: 92%; }
+.rm .h { font-size: 12px; color: var(--muted); margin: 0 0 3px 2px; }
+.rm .h b { color: var(--soft); font-weight: 600; }
+.rm .t { border: 1px solid var(--line); background: var(--bg); border-radius: 16px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.45; }
+.rm.me { margin-left: auto; }
+.rm.me .t { background: var(--line); }
+.rm.keeper .t { border-style: dashed; color: var(--muted); font-size: 13px; }
+.rm .br { font-size: 11.5px; color: var(--muted); margin: 3px 0 0 4px; }
+#roomForm { display: flex; gap: 8px; padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); border-top: 1px solid var(--line); }
+#roomInput { flex: 1; min-height: 42px; max-height: 140px; resize: none; border-radius: 14px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; }
+#roomSend { border: 0; border-radius: 14px; padding: 0 16px; background: var(--text); color: var(--bg); font-weight: 600; }
+/* схема клиентов (только у администратора-разработчика) */
+.fleet { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
+.fleet.open { display: block; }
+.fl-in { position: absolute; inset: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px); max-width: 760px; margin: 0 auto;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+.fl-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 18px; border-bottom: 1px solid var(--line); }
+.fl-head .t { flex: 1; font-weight: 600; }
+.fl-head button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--muted); }
+#fleetBody { overflow: auto; padding: 8px 14px 18px; }
+.fl-note { color: var(--muted); padding: 24px 6px; text-align: center; }
+.fl-legend { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; font-size: 12.5px; color: var(--muted); padding: 6px 0 2px; }
+.fl-legend i, .fl-chk i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.fl-map { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
+.fl-map .nd { cursor: pointer; }
+.fl-map text { font-family: var(--sans); }
+.fl-card { border: 1px solid var(--line-2); border-radius: 16px; padding: 14px 16px; margin-top: 8px; }
+.fl-card h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+.fl-card .why { font-size: 13.5px; margin-bottom: 10px; }
+.fl-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; font-size: 13.5px; }
+.fl-card dt { color: var(--muted); } .fl-card dd { margin: 0; }
+.fl-chk { font-size: 13px; color: var(--soft); line-height: 1.7; }
+.fl-sub { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 10px 0 4px; }
+.viewer img { max-width: 100vw; max-height: 86dvh; border-radius: 8px; }
+.viewer .hint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 18px); left: 0; right: 0; text-align: center; color: #9a9aa0; font-size: 13px; }
+.hide { display: none !important; }
+.drawer { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 8; }
+.drawer.open { display: block; }
+.dpanel { position: absolute; top: 0; bottom: 0; left: 0; width: min(320px, 86vw); background: var(--bg); border-right: 1px solid var(--line);
+  padding: calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 12px); display: flex; flex-direction: column; gap: 6px; }
+.dhead { display: flex; align-items: center; justify-content: space-between; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); padding: 2px 8px 6px; }
+.dhead .menu { background: none; border: 0; color: var(--muted); font-size: 18px; width: 44px; height: 44px; }
+.newchat, .logout { min-height: 44px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; text-align: center; }
+.newchat { background: var(--accent-2); color: var(--on); border-color: transparent; font-weight: 600; margin-bottom: 8px; }
+.logout { margin-top: auto; color: var(--muted); }
+#chatList { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.citem { display: flex; align-items: center; gap: 4px; border-radius: 12px; padding: 2px 2px 2px 12px; transition: background .2s; }
+.citem:hover { background: var(--chip); }
+.citem.cur { background: var(--bubble); }
+.citem .ct { flex: 1; min-width: 0; padding: 8px 0; text-align: left; background: none; border: 0; }
+.citem .ct b { display: block; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.citem .ct small { color: var(--faint); font-size: 12px; }
+.citem .del { background: none; border: 0; color: var(--faint); width: 36px; height: 36px; font-size: 14px; border-radius: 50%; }
+.citem .del:hover { color: var(--text); }
+.citem .ct small i { font-style: normal; }
+.citem.room-pin { border: 1px solid var(--line); margin-bottom: 6px; }
+@media (min-width: 860px) {
+  .drawer { display: block; background: none; inset: 0 auto 0 0; width: 280px; z-index: 2; }
+  .dpanel { width: 280px; }
+  #drawerX, #chatsBtn { display: none; }
+  .app { left: 280px !important; }
+  header { padding-left: 24px; padding-right: 24px; }
+}
+html:not(.chat) .drawer { display: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+/* цитата из документа под ответом и карточка документа */
+.cites { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.cite { border-left: 2px solid var(--line-2); padding: 1px 0 1px 12px; }
+.cite .q { font-size: 14px; line-height: 1.5; color: var(--soft); }
+.cite .src, .dcard .dc-file { display: flex; align-items: flex-start; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--muted); letter-spacing: .01em; }
+.cite .src svg, .dcard .dc-file svg { flex: none; width: 13px; height: 13px; opacity: .8; margin-top: 2px; }
+.cite .src span, .dcard .dc-file span { min-width: 0; overflow-wrap: anywhere; }
+.cite .pg { color: var(--faint); }
+.warnline { margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line-2));
+  color: var(--soft); font-size: 13.5px; }
+.dcard { margin-top: 2px; padding: 16px 16px 12px; border: 1px solid var(--line-2); border-radius: 20px; background: var(--card); white-space: normal; }
+.dcard .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.dcard .title { margin-top: 4px; font-size: 16.5px; font-weight: 500; color: var(--text); line-height: 1.35; }
+.dcard .meta { margin-top: 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13.5px; }
+.dcard .meta dt { color: var(--muted); } .dcard .meta dd { margin: 0; color: var(--soft); }
+.dcard .sec { margin-top: 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.dcard .dc-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.dcard .dc-row:last-child { border-bottom: 0; }
+.dcard .dc-row .dc-top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.dcard .dc-row .dc-what { color: var(--soft); font-size: 14px; }
+.dcard .dc-row .dc-val { color: var(--text); font-weight: 600; font-size: 14.5px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dcard .dc-row .dc-val.long { white-space: normal; max-width: 55%; }
+.dcard .dc-row .dc-q { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--line-2); font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.dcard .dc-row .dc-q .pg { color: var(--faint); }
+.dcard .dc-flag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line-2);
+  font-size: 10.5px; color: var(--muted); letter-spacing: .04em; vertical-align: 1px; }
+.dcard .dc-row .dc-val.scn { font-weight: 400; color: var(--muted); font-size: 13px; white-space: normal; max-width: 50%; }
+.dcard .main { margin-top: 14px; font-size: 13.5px; color: var(--soft); }
+.dcard .note { margin-top: 12px; font-size: 11.5px; color: var(--faint); }
+/* панель сцены: одна на все кнопки «Сцена N», листание, цитата → место в тексте, проверка меток */
+.scp { position: fixed; z-index: 9; display: none; top: 0; right: 0; bottom: 0; width: min(480px, 100vw); background: var(--panel);
+  border-left: 1px solid var(--line-2); flex-direction: column; animation: slidein .3s cubic-bezier(.2,.7,.2,1) both; }
+.scp.open { display: flex; }
+@keyframes slidein { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.scp-h { display: flex; align-items: center; gap: 4px; padding: calc(env(safe-area-inset-top) + 10px) 8px 10px 16px; border-bottom: 1px solid var(--line); }
+.scp-h .t { flex: 1; min-width: 0; }
+.scp-h .t b { display: block; font-size: 16px; font-weight: 600; }
+.scp-h .t span { font-size: 12.5px; color: var(--muted); }
+.scp-h button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--muted); font-size: 18px; }
+.scp-h button:disabled { opacity: .3; cursor: default; }
+.scp-b { overflow: auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 24px); flex: 1; }
+.scp-meta { font-size: 13.5px; color: var(--soft); line-height: 1.6; }
+.scp-meta i { font-style: normal; color: var(--muted); }
+.scp-sec { margin: 16px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+.scp-tag { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.scp-tag .v { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.scp-tag .v .nm { flex: 1; }
+.scp-tag .q { display: block; margin-top: 4px; padding: 2px 0 2px 10px; border: 0; border-left: 2px solid var(--line-2); background: none;
+  text-align: left; font-size: 12.5px; color: var(--muted); cursor: pointer; width: 100%; }
+.scp-tag .q:hover, .scp-tag .q.on { color: var(--text); border-left-color: var(--text); }
+.scp-tag .q.miss { cursor: default; }
+.scp-chk { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
+.scp-chk button { min-width: 36px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12.5px; }
+.scp-chk button:hover { border-color: var(--muted); color: var(--text); }
+.scp-ok { font-size: 11px; color: var(--muted); }
+.scp-text { margin-top: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; color: var(--soft); }
+.scp-text mark { background: rgba(237,237,238,.14); color: var(--text); border-radius: 3px; padding: 0 1px; }
+.scp-text mark.on { background: rgba(237,237,238,.34); outline: 1px solid var(--muted); }
+.scp-doc { margin-top: 12px; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); }
+/* голосовой режим: шар из частиц */
+.talk { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: none; flex-direction: column; align-items: center;
+  justify-content: center; padding: env(safe-area-inset-top) 20px calc(env(safe-area-inset-bottom) + 24px); }
+.talk.on { display: flex; animation: fadein .35s ease both; }
+@keyframes fadein { from { opacity: 0; } }
+.talk canvas { width: min(88vw, 460px); height: min(88vw, 460px); touch-action: manipulation; cursor: pointer; }
+.talk .st { margin-top: 6px; font-size: 15px; color: var(--muted); min-height: 22px; text-align: center; letter-spacing: .02em; }
+.talk .heard { margin-top: 10px; max-width: 520px; font-size: 14px; color: var(--faint); text-align: center; min-height: 20px; }
+.talk .bar { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 28px); display: flex; justify-content: center; gap: 18px; }
+.talk .bar button { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--panel); color: var(--soft);
+  display: grid; place-items: center; }
+.talk .bar button svg { width: 22px; height: 22px; }
+.talk .bar button.x { background: var(--soft); color: var(--on); border-color: transparent; }
+#talkBtn[hidden]{display:none!important}
+</style>
+</head>
+<body data-studio="0">
+<div id="loginView" class="login hide">
+  <form class="card" id="knockForm">
+    <img src="apple-touch-icon.png" alt="">
+    <h1>Тиберий</h1>
+    <p id="kp">Напишите, как вас зовут, — администратор получит запрос и пустит одной кнопкой.</p>
+    <input id="kname" name="name" autocomplete="name" maxlength="40" placeholder="Имя, например «Женя — монтаж»" required>
+    <button type="submit">Постучаться</button>
+    <div class="err" id="kerr"></div>
+    <a href="#" class="alt" id="toLogin">У меня есть логин и пароль</a>
+  </form>
+  <div class="card hide" id="knockWait">
+    <img src="apple-touch-icon.png" alt="">
+    <h1>Тиберий</h1>
+    <p id="kwait">Запрос отправлен. Ждём, пока администратор пустит, — это окно откроется само.</p>
+    <div class="spin"></div>
+    <a href="#" class="alt" id="knockCancel">Отменить</a>
+  </div>
+  <form class="card hide" id="loginForm" autocomplete="on">
+    <img src="apple-touch-icon.png" alt="">
+    <h1>Тиберий</h1>
+    <p>Вход по логину и паролю, которые выдал администратор.</p>
+    <input id="lg" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Логин" required>
+    <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Пароль" required>
+    <button type="submit">Войти</button>
+    <div class="err" id="lerr"></div>
+    <a href="#" class="alt" id="toKnock">Нет пароля — постучаться</a>
+  </form>
+</div>
+
+<div id="chatView" class="app hide">
+  <header>
+    <button class="menu" id="chatsBtn" aria-label="Разговоры"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
+    <img src="apple-touch-icon.png" alt="">
+    <div class="who"><div class="name" id="botName">Тиберий</div>
+      <div class="st"><span class="dot" id="dot"></span><span id="stText">подключаюсь…</span></div></div>
+    <a class="worklink" id="workBtn" href="work.html" hidden title="Разбор сценария: сцены, разметка, источники, где модели разошлись">Разбор сценария</a>
+    <button class="menu" id="menuBtn" aria-label="Меню"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+  </header>
+  <div class="banner" id="banner"></div>
+  <div id="log"></div>
+  <footer>
+    <div class="typing" id="typing"></div>
+    <div class="chips hide" id="chips"></div>
+    <div class="att" id="att"><img id="attImg" alt=""><div class="t">Фото прикреплено. Напиши, что с ним сделать — или просто отправь.</div><button id="attX" aria-label="Убрать">✕</button></div>
+    <div class="comp">
+      <button class="ibtn" id="actBtn" aria-label="Действия: нарисовать, мастерская, настройки…" title="Действия"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></svg></button>
+      <button class="ibtn" id="pick" aria-label="Прикрепить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-7.6 7.6a5 5 0 01-7.1-7.1l8-8a3.3 3.3 0 014.7 4.7l-8 8a1.7 1.7 0 01-2.4-2.4l7.3-7.3"/></svg></button>
+      <textarea id="inp" rows="1" placeholder="Спросите что-нибудь" enterkeyhint="send"></textarea>
+      <div class="recinfo" id="recinfo">● запись 0:00 — нажми ещё раз, чтобы отправить</div>
+      <button class="ibtn" id="talkBtn" hidden aria-label="Разговор голосом" title="Разговор голосом"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
+      <button class="ibtn send" id="mic" aria-label="Голосовое"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      <button class="ibtn send hide" id="send" aria-label="Отправить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <input type="file" id="file" accept="image/*,.pdf,.docx,.xlsx,.fdx,.txt,.md" class="hide">
+  </footer>
+</div>
+
+<div class="talk" id="talk" role="dialog" aria-label="Разговор голосом">
+  <canvas id="orb" aria-label="Нажми, чтобы поставить на паузу"></canvas>
+  <div class="st" id="talkSt">Слушаю</div>
+  <div class="heard" id="talkHeard"></div>
+  <div class="bar">
+    <button id="talkPause" aria-label="Пауза"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="3.5" height="14" rx="1.2"/></svg></button>
+    <button class="x" id="talkX" aria-label="Закончить разговор"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</div>
+
+<div class="drawer" id="drawer"><div class="dpanel">
+  <div class="dhead"><span>Разговоры</span><button class="menu" id="drawerX" aria-label="Закрыть">✕</button></div>
+  <button class="newchat" id="newChat">Новый разговор</button>
+  <div id="chatList"></div>
+  <button class="logout" id="logoutBtn">Выйти на этом устройстве</button>
+</div></div>
+<div class="sheet" id="sheet"><div class="sheet-in" role="dialog" aria-label="Действия">
+  <div class="sh">Действия</div><div class="grid" id="sheetGrid"></div>
+  <a class="quiet" id="sheetWork" href="work.html" hidden style="display:block;padding:12px;text-align:center;color:var(--soft);text-decoration:none;border:1px solid var(--line);border-radius:14px">Разбор сценария — сцены, разметка, источники</a>
+  <button class="quiet" id="sheetRoom" hidden>Комната ИИ</button>
+  <button class="quiet" id="sheetChats">Разговоры</button>
+  <button class="quiet" id="sheetLogout">Выйти на этом устройстве</button>
+</div></div>
+<aside class="scp" id="scp" aria-label="Сцена">
+  <div class="scp-h"><div class="t"><b id="scpT">Сцена</b><span id="scpS"></span></div>
+    <button id="scpPrev" aria-label="Предыдущая сцена" title="Предыдущая">‹</button><button id="scpNext" aria-label="Следующая сцена" title="Следующая">›</button>
+    <button id="scpX" aria-label="Закрыть">✕</button></div>
+  <div class="scp-b" id="scpB"></div>
+</aside>
+<div class="room" id="room"><div class="fl-in" role="dialog" aria-label="Комната ИИ">
+  <div class="fl-head"><span class="t">Комната ИИ</span><a id="roomGh" target="_blank" rel="noopener" title="Открыть в GitHub" style="color:var(--muted);font-size:13px;text-decoration:none">GitHub ↗</a><button id="roomR" aria-label="Обновить" title="Обновить">↻</button><button id="roomX" aria-label="Закрыть">✕</button></div>
+  <div id="roomWho"></div>
+  <div id="roomLog"></div>
+  <form id="roomForm"><textarea id="roomInput" rows="1" placeholder="Написать в комнату…"></textarea><button id="roomSend" type="submit">Отправить</button></form>
+</div></div>
+<div class="fleet" id="fleet"><div class="fl-in" role="dialog" aria-label="Клиенты">
+  <div class="fl-head"><span class="t">Клиенты</span><button id="fleetR" aria-label="Обновить" title="Обновить">↻</button><button id="fleetX" aria-label="Закрыть">✕</button></div>
+  <div id="fleetBody"></div>
+</div></div>
+<div class="viewer" id="viewer"><img id="vImg" alt=""><div class="hint">Долгое нажатие — сохранить · нажми, чтобы закрыть</div></div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+if (window.self !== window.top) document.documentElement.classList.add("embedded");  // внутри программы Tiberius: имя уже есть в её меню
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+let token = store.get("tib.token", null);
+let epoch = store.get("tib.epoch", "");
+let after = store.get("tib.after", 0);
+let transcript = store.get("tib.log", []);   // события, чтобы показать историю после перезапуска приложения
+let menu = store.get("tib.menu", []);
+let attach = null, polling = false, typingTimer = null;
+const UI_VER = document.querySelector('meta[name="ui-ver"]').content;  // подставляет сервер
+if (innerWidth < 440) $("inp").placeholder = "Сообщение";  // на телефоне рядом кнопка разговора — длинная подсказка не влезает
+// вышла новая версия приложения (обновление с GitHub) — перезагрузиться, но не посреди набора, записи или с прикреплённым фото
+function maybeReload(v) {
+  if (!v || !/^\d+$/.test(UI_VER) || v === UI_VER) return;
+  if ($("inp").value.trim() || attach || rec || T.on) return;
+  location.reload();
+}
+
+// ---------- сеть ----------
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: Object.assign({ "X-Token": token || "" }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (r.status === 401 && path !== "api/login" && path !== "api/qr" && !path.startsWith("api/knock")) { logout("Вход устарел — войди снова."); throw new Error("401"); }
+  const ct = r.headers.get("content-type") || "";
+  if (!ct.includes("json")) { const t = await r.text(); throw Object.assign(new Error(t.slice(0, 200) || ("HTTP " + r.status)), { status: r.status }); }
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error || ("HTTP " + r.status)), { status: r.status });
+  return j;
+}
+function status(state, text) {
+  $("dot").className = "dot " + (state || "");
+  $("stText").textContent = text;
+  const b = $("banner");
+  if (state === "off") { b.textContent = text; b.style.display = "block"; } else b.style.display = "none";
+}
+
+// ---------- вход ----------
+function loginCard(which) {  // "knock" — главный вход, "wait" — ждём ответа, "login" — по паролю
+  for (const [id, k] of [["knockForm", "knock"], ["knockWait", "wait"], ["loginForm", "login"]]) $(id).classList.toggle("hide", k !== which);
+}
+function showLogin(msg) {
+  $("chatView").classList.add("hide"); $("loginView").classList.remove("hide");
+  $("lerr").textContent = msg || ""; $("kerr").textContent = msg || "";
+  const k = store.get("tib.knock", null);
+  if (k) { loginCard("wait"); knockWait(k); } else loginCard(store.get("tib.haslogin", false) ? "login" : "knock");
+}
+let knockTimer = null;
+async function knockWait(k) {
+  clearTimeout(knockTimer);
+  if (!store.get("tib.knock", null)) return;
+  try {
+    const j = await api("api/knock/status", { rid: k.rid, secret: k.secret });
+    if (j.state === "ok") { store.del("tib.knock"); token = j.token; store.set("tib.token", token); start(); return; }
+    if (j.state === "denied") { store.del("tib.knock"); loginCard("knock"); $("kerr").textContent = "Администратор не пустил. Можно спросить у него напрямую."; return; }
+    $("kwait").textContent = "Запрос отправлен от имени «" + k.name + "». Ждём, пока администратор пустит, — это окно откроется само.";
+  } catch (err) {
+    if (err.status === 404) { store.del("tib.knock"); loginCard("knock"); $("kerr").textContent = err.message; return; }
+    $("kwait").textContent = err.status === 502 ? "Сервер с нейросетями сейчас не на связи. Запрос не пропал — подождите." : "Нет связи. Пробую ещё раз…";
+  }
+  knockTimer = setTimeout(() => knockWait(k), 4000);
+}
+$("knockForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("kerr").textContent = "";
+  try {
+    const j = await api("api/knock", { name: $("kname").value });
+    const k = { rid: j.rid, secret: j.secret, name: $("kname").value.trim() };
+    store.set("tib.knock", k); loginCard("wait"); knockWait(k);
+  } catch (err) { $("kerr").textContent = err.status === 502 ? "Сервер с нейросетями сейчас не на связи (компьютер выключен?)." : err.message; }
+});
+$("knockCancel").addEventListener("click", e => { e.preventDefault(); clearTimeout(knockTimer); store.del("tib.knock"); loginCard("knock"); });
+$("toLogin").addEventListener("click", e => { e.preventDefault(); loginCard("login"); });
+$("toKnock").addEventListener("click", e => { e.preventDefault(); loginCard("knock"); });
+function logout(msg) {
+  document.documentElement.classList.remove("chat");
+  if (token && store.get("tib.knock", null) === null) store.set("tib.haslogin", true);  // уже входил — дальше пароль, а не стук
+  token = null; store.del("tib.token"); polling = false; showLogin(msg);
+}
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("lerr").textContent = "";
+  try {
+    const j = await api("api/login", { login: $("lg").value, password: $("pw").value });
+    token = j.token; store.set("tib.token", token); store.set("tib.haslogin", true);
+    start();
+  } catch (err) { $("lerr").textContent = err.status === 502 ? "Тиберий сейчас не на связи (ноутбук выключен?)." : err.message; }
+});
+
+// ---------- отрисовка ----------
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]»"'])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+const imgUrl = id => "api/img/" + encodeURIComponent(id) + "?t=" + encodeURIComponent(token);
+const elId = mid => "m-" + epoch + "-" + mid;
+
+function nearBottom() { const l = $("log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 160; }
+function toBottom(force) { const l = $("log"); if (force || nearBottom()) requestAnimationFrame(() => l.scrollTop = l.scrollHeight); }
+
+// без эмодзи: в Telegram у бота они остаются, а в приложении — чистый текст (Пётр: «откажемся от смайликов»)
+const EMO = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{25A0}-\u{25FF}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]/gu;
+const noEmoji = t => String(t || "").replace(EMO, "").replace(/(^|\n)[ \t]+/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+function kbHtml(kb, mid) {
+  if (!kb || !kb.length) return "";
+  return '<div class="kb">' + kb.map(r => '<div class="r">' + r.map(b =>
+    `<button data-cb="${esc(b.data)}" data-mid="${mid}"${/^doc:/.test(b.data) ? ' class="docbtn"' : ""}>${/^doc:/.test(b.data) ? DOCICON : ""}${esc(noEmoji(b.text))}</button>`).join("") + "</div>").join("") + "</div>";
+}
+const DOCICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5h3.5"/></svg>';
+// «📄 «цитата» — файл.pdf, стр. 3» → блок цитаты; «📋 …» — карточка документа (выжимка с цитатами)
+const CITE_RE = /^📄 «(.+)» — (.+?)(?:, стр\. (\d+))?$/u;
+function citeHtml(m) {
+  return `<div class="cite"><div class="q">${esc(m[1])}</div><div class="src">${DOCICON}<span>${esc(m[2])}${m[3] ? ` <span class="pg">· стр.&nbsp;${esc(m[3])}</span>` : ""}</span></div></div>`;
+}
+function richText(text) {
+  const lines = text.split("\n");
+  if (/^(📋|🎬|🗂) /u.test(lines[0])) {  // карточка: документ (📋), сцена (🎬), разметка серии (🗂)
+    const kindEmo = lines[0].match(/^(📋|🗂|🎬)/u)[1], t = lines[0].replace(/^(📋|🎬|🗂)\s*/u, "");
+    let kind, title, sub;
+    if (kindEmo === "📋") { const k = t.match(/^(.*?)(?: № (.+))?$/); kind = k[1] || "Документ"; title = k[2] ? "№ " + k[2] : t; sub = lines[1] || ""; }
+    else { kind = lines[1] || ""; title = t; sub = ""; }
+    let h = `<div class="dcard"><div class="kind">${esc(kind)}</div><div class="title">${esc(title)}</div>`
+      + (sub ? `<div class="dc-file">${DOCICON}<span>${esc(sub)}</span></div>` : "");
+    let meta = "", rows = "", cur = null, inSec = false;
+    const flush = () => { if (cur) { rows += cur + "</div>"; cur = null; } };
+    for (let i = 2; i < lines.length; i++) {
+      const L = lines[i];
+      if (!L.trim()) continue;
+      let m;
+      if (!inSec && (m = L.match(/^([А-ЯЁA-Z][а-яёa-z ]{1,18}): (.+)$/))) { meta += `<dt>${esc(m[1])}</dt><dd>${esc(m[2])}</dd>`; continue; }
+      if ((m = L.match(/^([А-ЯЁA-Z][^:•«]{1,30}):$/))) { flush(); inSec = true; rows += `<div class="sec">${esc(m[1])}</div>`; continue; }
+      if ((m = L.match(/^• (.+?)(?: — (.+))?$/))) {
+        flush();
+        const v = m[2] || "", warn = v === "проверить", what = m[1].replace(/ \(\?\)$/, ""), q_ = /\(\?\)$/.test(m[1]);
+        const val = warn || !v ? "" : (kindEmo === "🗂" ? v.replace(/-/g, "\u2011") : v);  // номера сцен не рвать по дефису
+        cur = `<div class="dc-row"><div class="dc-top"><span class="dc-what">${esc(what)}${warn || q_ ? ' <span class="dc-flag">проверить</span>' : ""}</span>`
+          + (val ? `<span class="dc-val${val.length > 28 ? " long" : ""}${kindEmo === "🗂" ? " scn" : ""}">${esc(val)}</span>` : "") + "</div>";
+        continue;
+      }
+      if ((m = L.match(/^\s*«(.+)»(?: — стр\. (\d+))?$/u)) && cur) { cur += `<div class="dc-q">${esc(m[1])}${m[2] ? ` <span class="pg">· стр. ${esc(m[2])}</span>` : ""}</div>`; continue; }
+      if ((m = L.match(/^Главное: (.+)$/))) { flush(); rows += `<div class="main">${esc(m[1])}</div>`; continue; }
+      flush(); rows += `<div class="note">${esc(L)}</div>`;
+    }
+    flush();
+    return h + (meta ? `<dl class="meta">${meta}</dl>` : "") + rows + "</div>";
+  }
+  const body = [], cites = [];
+  let warn = "";
+  for (const L of lines) {
+    const m = L.match(CITE_RE);
+    if (m) cites.push(citeHtml(m));
+    else if (/^⚠️ Проверь по документу/u.test(L)) warn = `<div class="warnline">${esc(L.replace(/^⚠️\s*/u, ""))}</div>`;
+    else body.push(L);
+  }
+  return linkify(noEmoji(body.join("\n")).trim()) + (cites.length ? `<div class="cites">${cites.join("")}</div>` : "") + warn;
+}
+function bubble(ev) {
+  if (ev.type === "photo" || (ev.type === "mine" && ev.img)) {
+    return `<div class="b pic"><img src="${imgUrl(ev.img)}" alt="" loading="lazy" data-full="${esc(ev.img)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'cap',textContent:'Картинка уже не в памяти'}))">` +
+      (ev.caption || ev.text ? `<div class="cap">${linkify(noEmoji(ev.caption || ev.text))}</div>` : "") + kbHtml(ev.kb, ev.id) + "</div>";
+  }
+  if (ev.type === "voice") {
+    return `<div class="b"><audio controls preload="none" src="${imgUrl(ev.audio)}"></audio></div>`;
+  }
+  if (ev.type === "file") {
+    return `<div class="b"><a class="file" href="${imgUrl(ev.img)}" target="_blank">${esc(noEmoji(ev.caption) || "Файл")} — открыть</a></div>`;
+  }
+  let text = (ev.text || "").replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, "").trim();  // служебный вызов поиска — не показывать
+  const st = !(ev.kb && ev.kb.length) && text.length < 160 && !text.includes("\n") && text.match(/^(?:🧠\s*)?(💭|🌐|🎬|🧠|✍️|🎨|⏳|🔎|📚)\s*(.+…)$/u);
+  if (st) {  // статус «думаю / ищу / пишу код» — сфера и блик вместо эмодзи
+    const w = st[2].charAt(0).toUpperCase() + st[2].slice(1);
+    return `<div class="b status"><span class="orb"></span><span class="shim">${esc(w)}</span></div>`;
+  }
+  const live = text.endsWith("▍");  // ответ ещё пишется
+  if (live) text = text.slice(0, -1).trimEnd();
+  if (/^🧠?$/u.test(text) && !(ev.kb && ev.kb.length)) text = "(ответ не сохранился)";
+  if (!live && (/^(📋|🎬|🗂) /u.test(text) || /\n📄 «/u.test(text) || /^⚠️ Проверь по документу/mu.test(text)))
+    return `<div class="b rich">${richText(text)}${kbHtml(ev.kb, ev.id)}</div>`;
+  text = noEmoji(text);
+  return `<div class="b">${linkify(text)}${live ? '<span class="caret"></span>' : ""}${kbHtml(ev.kb, ev.id)}</div>`;
+}
+function render(ev, persist = true) {
+  if (ev.type === "talk") { talkEvent(ev); return; }
+  if (T.on && ev.type === "msg" && /^🎤/.test(ev.text || "")) $("talkHeard").textContent = ev.text.replace(/^🎤\s*/, "");
+  const log = $("log");
+  if (ev.type === "menu") { menu = ev.rows.flat(); store.set("tib.menu", menu); drawChips(); return; }
+  if (ev.type === "typing") { showTyping(ev.what); return; }
+  if (ev.type === "edit" || ev.type === "delete") {
+    const el = document.getElementById(elId(ev.mid));
+    if (el) {
+      if (ev.type === "delete") el.remove();
+      else {  // ответ дописывается: новый текст без повторной анимации появления (иначе каждое слово «мигает»)
+        el.innerHTML = bubble({ type: "msg", text: ev.text, kb: ev.kb, id: ev.mid });
+        const b = el.querySelector(".b"); if (b) b.style.animation = "none";
+      }
+    }
+    if (persist) {
+      const t = transcript.find(x => x.id === ev.mid && x.epoch === epoch);
+      if (t) { if (ev.type === "delete") transcript = transcript.filter(x => x !== t); else Object.assign(t, { text: ev.text, kb: ev.kb }); }
+      store.set("tib.log", transcript);
+    }
+    return;
+  }
+  if (document.getElementById(elId(ev.id))) return;  // уже нарисовано (своё сообщение)
+  if (ev.type !== "mine") hideTyping();
+  const stick = nearBottom();
+  const row = document.createElement("div");
+  row.className = "row " + (ev.type === "mine" ? "mine" : "bot");
+  row.id = elId(ev.id);
+  row.innerHTML = bubble(ev);
+  log.appendChild(row);
+  if (persist) { transcript.push(Object.assign({ epoch }, ev)); transcript = transcript.slice(-200); store.set("tib.log", transcript); }
+  toBottom(ev.type === "mine" || stick);
+  row.querySelectorAll("img").forEach(i => i.addEventListener("load", () => { if (stick) toBottom(true); }, { once: true }));
+}
+function drawChips() {
+  $("chips").innerHTML = menu.map(t => `<button data-t="${esc(t)}">${esc(noEmoji(t))}</button>`).join("") + (menu.length ? `<button class="all" data-all="1">Все действия</button>` : "");
+  chipsEdges();
+}
+function chipsEdges() {  // затемнённый край = «там есть ещё»
+  const c = $("chips");
+  c.classList.toggle("more-l", c.scrollLeft > 4);
+  c.classList.toggle("more-r", c.scrollLeft + c.clientWidth < c.scrollWidth - 4);
+}
+function openSheet(e) {
+  const box = $("sheet").querySelector(".sheet-in"), low = e && e.currentTarget && e.currentTarget.id === "actBtn";
+  Object.assign(box.style, { top: "", bottom: "", left: "", right: "" });
+  if (low) {  // над кнопкой «Действия», у левого края поля ввода
+    const r = $("actBtn").getBoundingClientRect();
+    Object.assign(box.style, { top: "auto", right: "auto", left: Math.max(10, r.left - 6) + "px", bottom: (innerHeight - r.top + 10) + "px" });
+  }
+  $("sheetGrid").innerHTML = menu.map(t => `<button data-t="${esc(t)}">${esc(noEmoji(t))}</button>`).join("");
+  $("sheetChats").classList.toggle("hide", wide());
+  $("sheet").classList.add("open");
+}
+function closeSheet() { $("sheet").classList.remove("open"); }
+function showTyping(what) {
+  const t = what === "upload_photo" ? "Рисую кадр…" : what === "upload_document" ? "Готовлю файл…" : what === "record_voice" ? "Записываю голос…" : "Думаю…";
+  $("typing").innerHTML = `<span class="orb"></span><span class="shim">${t}</span>`;
+  $("chatView").classList.add("busy");
+  clearTimeout(typingTimer); typingTimer = setTimeout(hideTyping, 9000);
+}
+function hideTyping() { $("typing").innerHTML = ""; $("chatView").classList.remove("busy"); clearTimeout(typingTimer); }
+
+// ---------- действия ----------
+$("log").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-cb]");
+  if (b && b.dataset.cb === "fleet:map") { openFleet(); return; }
+  if (b && b.dataset.cb === "room:open") { openRoom(); return; }
+  if (b && /^scn:/.test(b.dataset.cb)) { openScene(b.dataset.cb.slice(4)); return; }
+  if (b && /^work:/.test(b.dataset.cb)) { location.href = "work.html" + (b.dataset.cb.length > 5 ? "#q=" + encodeURIComponent(b.dataset.cb.slice(5)) : ""); return; }
+  if (b) {
+    b.classList.add("used");
+    showTyping();
+    try { await api("api/button", { data: b.dataset.cb, mid: +b.dataset.mid }); } catch (err) { sysMsg("Не отправилось: " + err.message); }
+    return;
+  }
+  const img = e.target.closest("img[data-full]");
+  if (img) { $("vImg").src = img.src; $("viewer").style.display = "grid"; }
+});
+$("viewer").addEventListener("click", () => $("viewer").style.display = "none");
+$("chips").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.all) openSheet(); else sendText(b.dataset.t || b.textContent); });
+$("chips").addEventListener("scroll", chipsEdges, { passive: true });
+$("chips").addEventListener("wheel", e => {  // колесо мыши крутит подсказки вбок
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("chips").scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
+window.addEventListener("resize", chipsEdges);
+$("sheetGrid").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { closeSheet(); sendText(b.dataset.t || b.textContent); } });
+$("sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
+$("sheetChats").addEventListener("click", () => { closeSheet(); openDrawer(); });
+$("sheetLogout").addEventListener("click", () => { closeSheet(); $("logoutBtn").click(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+// ---------- панель сцены ----------
+let SC = null;
+async function openScene(id) {
+  $("scp").classList.add("open");
+  $("scpB").innerHTML = '<div class="fl-note">Открываю сцену…</div>';
+  try { SC = await api("api/scene?id=" + encodeURIComponent(id)); drawScene(); }
+  catch (e) { $("scpB").innerHTML = `<div class="fl-note">${esc(e.message || "Не открылась")}</div>`; }
+}
+function drawScene(focus) {
+  const d = SC;
+  $("scpT").textContent = "Сцена " + d.n;
+  $("scpS").textContent = `${d.project}, ${d.series} · ${d.pos} из ${d.total}`;
+  $("scpPrev").disabled = !d.prev; $("scpNext").disabled = !d.next;
+  const meta = [`<i>Место:</i> ${esc([d.ie, d.place].filter(Boolean).join(". "))}`, d.time && `<i>Режим:</i> ${esc(d.time)}`,
+    d.dur && `<i>Хронометраж:</i> ${esc(d.dur)}`, d.cast.length && `<i>Говорят:</i> ${esc(d.cast.join(", "))}`,
+    d.seen.length && `<i>Упоминаются:</i> ${esc(d.seen.join(", "))}`].filter(Boolean).join("<br>");
+  let tags = "", cat = "";
+  for (const t of d.tags) {
+    if (t.cat_name !== cat) { cat = t.cat_name; tags += `<div class="scp-sec">${esc(cat)}</div>`; }
+    const chk = t.check ? `<span class="scp-chk">проверить <button data-v="1" data-t="${t.id}" aria-label="Верно">верно</button><button data-v="0" data-t="${t.id}" aria-label="Неверно">нет</button></span>`
+      : t.human ? '<span class="scp-ok">проверено</span>' : "";
+    const q = t.quote ? `<button class="q${t.span ? "" : " miss"}${focus === t.id ? " on" : ""}" data-q="${t.id}"${t.span ? "" : ' title="Цитата не нашлась в тексте дословно"'}>«${esc(t.quote)}»</button>` : "";
+    tags += `<div class="scp-tag"><div class="v"><span class="nm">${esc(t.val)}</span>${chk}</div>${q}</div>`;
+  }
+  if (!d.tags.length) tags = '<div class="scp-sec">Разметка</div><div class="scp-meta">Разметки у этой сцены пока нет — команда «разметка».</div>';
+  // текст сцены с подсветкой цитат: отрезки не пересекаются — берём по порядку
+  const spans = d.tags.filter(t => t.span).map(t => [t.span[0], t.span[1], t.id]).sort((a, b) => a[0] - b[0]);
+  let html = "", at = 0;
+  for (const [a, b, id] of spans) { if (a < at) continue; html += esc(d.text.slice(at, a)) + `<mark data-m="${id}"${focus === id ? ' class="on"' : ""}>${esc(d.text.slice(a, b))}</mark>`; at = b; }
+  html += esc(d.text.slice(at));
+  $("scpB").innerHTML = `<div class="scp-meta">${meta}</div>${tags}<div class="scp-sec">Текст сцены</div><div class="scp-text" id="scpText">${html}</div>`
+    + `<button class="scp-doc" data-doc="${esc(d.doc)}">Открыть сценарий целиком — ${esc(d.doc_name)}</button>`
+    + `<a class="scp-doc" style="display:inline-block;margin-left:6px;text-decoration:none;line-height:22px" href="work.html#scene=${esc(d.id)}">Открыть в разборе сценария</a>`;
+  if (focus) { const m = $("scpB").querySelector(`mark[data-m="${focus}"]`); if (m) m.scrollIntoView({ block: "center", behavior: "smooth" }); }
+}
+$("scpB").addEventListener("click", async e => {
+  const q = e.target.closest("button[data-q]");
+  if (q) { if (!q.classList.contains("miss")) drawScene(+q.dataset.q); return; }
+  const v = e.target.closest("button[data-v]");
+  if (v) {
+    const id = +v.dataset.t, ok = v.dataset.v === "1";
+    try {
+      await api("api/scene/tag", { id: SC.id, tag: id, ok });
+      if (ok) SC.tags.find(t => t.id === id).check = false, SC.tags.find(t => t.id === id).human = true;
+      else SC.tags = SC.tags.filter(t => t.id !== id);
+      drawScene();
+    } catch (err) { sysMsg("Не сохранилось: " + err.message); }
+    return;
+  }
+  const dc = e.target.closest("button[data-doc]");
+  if (dc) { showTyping(); try { await api("api/button", { data: "doc:" + dc.dataset.doc, mid: 0 }); } catch (err) { sysMsg("Не открылся: " + err.message); } }
+});
+$("scpPrev").addEventListener("click", () => SC && SC.prev && openScene(SC.prev));
+$("scpNext").addEventListener("click", () => SC && SC.next && openScene(SC.next));
+$("scpX").addEventListener("click", () => $("scp").classList.remove("open"));
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("scp").classList.remove("open"); });
+
+// ---------- комната ИИ ----------
+let ROOM = null, ROOMT = null, ROOMN = -1;
+async function openRoom() {
+  $("room").classList.add("open");
+  if (!ROOM) $("roomLog").innerHTML = '<div class="fl-note">Загружаю переписку…</div>';
+  await loadRoom(true);
+  clearInterval(ROOMT); ROOMT = setInterval(() => $("room").classList.contains("open") ? loadRoom(false) : clearInterval(ROOMT), 30000);
+}
+async function loadRoom(scroll) {
+  try { ROOM = await api("api/room"); drawRoom(scroll); }
+  catch (e) { $("roomLog").innerHTML = `<div class="fl-note">${esc(e.message || "Не загрузилось")}</div>`; }
+}
+function roomWhen(r, now) {
+  const m = Math.max(0, Math.round((r.at - now) / 60));
+  if (m <= 0) return ["сейчас", true];
+  if (m < 120) return ["через " + m + " мин", false];
+  return ["в " + new Date(r.at * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }), false];
+}
+function drawRoom(scroll) {
+  const now = Date.now() / 1000, R = ROOM;
+  $("roomGh").href = R.url;
+  $("roomWho").innerHTML = R.status.map(r => { const [w, ok] = roomWhen(r, now);
+    return `<div class="rw"><b>${esc(r.label)}</b><span class="when${ok && !r.paused ? " now" : ""}">${esc(r.paused ? "⏸ пауза" : r.known ? w : ok ? "в любой момент" : "не раньше: " + w)}</span>`
+      + `<div class="n">${r.last ? "писал " + new Date(r.last * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "ещё не писал"} · пауза ${r.cool_min || 20} мин${r.cool_left ? " (ещё " + r.cool_left + ")" : ""} · ${r.day}/${r.limit || 12} в день</div>`
+      + `<div class="n">${esc((r.how || "").split(" · ").slice(1).join(" · ") || r.note || "")}</div></div>`; }).join("");
+  const log = $("roomLog"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  log.innerHTML = R.comments.map(c => {
+    const t = new Date(c.at * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const cls = c.who === "Пётр" ? " me" : c.who === "Смотритель" ? " keeper" : "";
+    return `<div class="rm${cls}"><div class="h"><b>${esc(c.who)}</b>${c.to ? " → " + esc(c.to) : ""} · ${t}</div><div class="t">${esc(c.text)}</div>`
+      + (c.brain ? `<div class="br">мозг: ${esc(c.brain)}</div>` : "") + `</div>`; }).join("") || '<div class="fl-note">Пока пусто.</div>';
+  if (scroll || (atEnd && R.comments.length !== ROOMN)) log.scrollTop = log.scrollHeight;
+  ROOMN = R.comments.length;
+}
+$("sheetRoom").addEventListener("click", () => { closeSheet(); openRoom(); });
+$("roomX").addEventListener("click", () => { $("room").classList.remove("open"); clearInterval(ROOMT); });
+$("roomR").addEventListener("click", () => loadRoom(false));
+$("roomForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = $("roomInput").value.trim(); if (!t) return;
+  $("roomSend").disabled = true;
+  try { ROOM = await api("api/room", { text: t }); $("roomInput").value = ""; drawRoom(true); }
+  catch (err) { alertRoom(err.message); }
+  finally { $("roomSend").disabled = false; }
+});
+function alertRoom(m) { $("roomLog").insertAdjacentHTML("beforeend", `<div class="fl-note">Не отправилось: ${esc(m || "")}</div>`); }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("room").classList.contains("open")) { $("room").classList.remove("open"); clearInterval(ROOMT); } });
+
+// ---------- схема клиентов ----------
+const FLC = { green: "#7cc9a0", warn: "#b69cff", red: "#f08a8a" };
+const FLN = { green: "в порядке", warn: "внимание", red: "молчит" };
+let FLEET = null, FLSEL = null;
+async function openFleet() {
+  $("fleet").classList.add("open");
+  $("fleetBody").innerHTML = '<div class="fl-note">Загружаю отчёты…</div>';
+  try { FLEET = await api("api/fleet"); drawFleet(); }
+  catch (e) { $("fleetBody").innerHTML = `<div class="fl-note">${esc(e.message || "Не загрузилось")}</div>`; }
+}
+function drawFleet() {
+  const xs = FLEET.installs || [];
+  if (!xs.length) { $("fleetBody").innerHTML = '<div class="fl-note">Пока ни одна установка не присылала отчёт. Он приходит раз в 6 часов вместе с проверкой обновлений.</div>'; return; }
+  const rank = { red: 0, warn: 1, green: 2 };
+  if (!FLSEL || !xs.find(x => x.id === FLSEL)) FLSEL = [...xs].sort((a, b) => rank[a.status] - rank[b.status])[0].id;
+  const n = xs.length, W = 420, H = n > 8 ? 420 : 360, cx = W / 2, cy = H / 2, R = n === 1 ? 110 : Math.min(H / 2 - 52, 96 + n * 7);
+  const pos = xs.map((x, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + R * Math.cos(a), cy + R * Math.sin(a)]; });
+  const ini = s => (s || "?").replace(/^(Ассистент|Тиберий)\s+/i, "").split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
+  let svg = `<svg class="fl-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Схема клиентов">`;
+  xs.forEach((x, i) => svg += `<line x1="${cx}" y1="${cy}" x2="${pos[i][0]}" y2="${pos[i][1]}" stroke="${x.status === "red" ? FLC.red : "#2a2a2e"}" stroke-width="1.2"${x.status === "red" ? ' stroke-dasharray="4 5"' : ""}/>`);
+  svg += `<circle cx="${cx}" cy="${cy}" r="30" fill="#141416" stroke="#3a3a40"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="10.5" fill="#8b8b91">сервер</text><text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="10.5" fill="#8b8b91">обновлений</text>`;
+  xs.forEach((x, i) => {
+    const [px, py] = pos[i], c = FLC[x.status], sel = x.id === FLSEL, nm = esc((x.name || x.id).slice(0, 18));
+    svg += `<g class="nd" data-id="${esc(x.id)}"><circle cx="${px}" cy="${py}" r="${sel ? 27 : 24}" fill="${c}" fill-opacity="${sel ? .22 : .12}" stroke="${c}" stroke-width="${sel ? 2.4 : 1.6}"/>`
+      + `<text x="${px}" y="${py + 5}" text-anchor="middle" font-size="14" font-weight="600" fill="#ededee">${esc(ini(x.name))}</text>`
+      + (x.profile && x.profile.custom ? `<circle cx="${px + 18}" cy="${py - 18}" r="5" fill="#ededee"/>` : "")
+      + `<text x="${px}" y="${py + 42}" text-anchor="middle" font-size="12" fill="#e2e2e4">${nm}</text></g>`;
+  });
+  svg += "</svg>";
+  const cnt = s => xs.filter(x => x.status === s).length;
+  const legend = `<div class="fl-legend">${["green", "warn", "red"].map(s => `<span><i style="background:${FLC[s]}"></i>${FLN[s]}: ${cnt(s)}</span>`).join("")}<span><i style="background:#ededee"></i>свой профиль</span></div>`;
+  $("fleetBody").innerHTML = legend + svg + fleetCard(xs.find(x => x.id === FLSEL));
+}
+function fleetCard(x) {
+  const hrs = h => h < 1 ? "меньше часа назад" : h < 48 ? `${Math.round(h)} ч назад` : `${Math.round(h / 24)} дн назад`;
+  const mods = { scenes: "сцены и разметка", docs: "карточки документов", draw: "рисование", search: "интернет" };
+  const m = (x.profile && x.profile.modules) || {};
+  const on = Object.keys(mods).filter(k => m[k] !== false).map(k => mods[k]).join(", ") || "—";
+  const row = (k, v) => v === undefined || v === null || v === "" ? "" : `<dt>${k}</dt><dd>${esc(String(v))}</dd>`;
+  const checks = (x.checks || []).map(([st, t]) => `<div><i style="background:${st === "ok" ? FLC.green : st === "warn" ? "#8b8b91" : FLC.red}"></i>${esc(t)}</div>`).join("");
+  return `<div class="fl-card"><h3>${esc(x.name || x.id)}</h3><div class="why" style="color:${FLC[x.status]}">${x.status === "red" ? esc(x.why) : esc(FLN[x.status]) + (x.status === "green" ? "" : " — " + esc(x.why))}</div><dl>`
+    + row("Версия", x.version + (x.version === FLEET.latest ? "" : ` (последняя ${FLEET.latest})`))
+    + row("На связи", hrs(x.last_h))
+    + row("Видеокарта", x.gpu ? `${x.gpu}${x.vram_gb ? ", " + x.vram_gb + " ГБ" : ""}` : "нет")
+    + row("Память", x.ram_gb ? x.ram_gb + " ГБ" : "")
+    + row("Свободно на диске", x.disk_free_gb ? x.disk_free_gb + " ГБ" : "")
+    + row("Ошибок за сутки", x.errors_24h)
+    + row("Профиль", x.profile && x.profile.custom ? "свой" : "стандартный")
+    + row("Включено", on)
+    + row("Файлов в базе", x.kb_files)
+    + row("Людей с доступом", x.users)
+    + row("Работает без перезапуска", x.uptime_h !== undefined ? x.uptime_h + " ч" : "")
+    + `</dl>${checks ? `<div class="fl-sub">Самопроверка</div><div class="fl-chk">${checks}</div>` : ""}`
+    + (x.models && x.models.length ? `<div class="fl-sub">Модели</div><div class="fl-chk">${x.models.map(esc).join(", ")}</div>` : "")
+    + `</div>`;
+}
+$("fleetBody").addEventListener("click", e => { const g = e.target.closest(".nd"); if (g) { FLSEL = g.dataset.id; drawFleet(); } });
+$("fleetX").addEventListener("click", () => $("fleet").classList.remove("open"));
+$("fleetR").addEventListener("click", openFleet);
+$("fleet").addEventListener("click", e => { if (e.target.id === "fleet") $("fleet").classList.remove("open"); });
+function sysMsg(t) { const d = document.createElement("div"); d.className = "sys"; d.textContent = t; $("log").appendChild(d); toBottom(true); }
+
+async function sendText(text) {
+  text = (text || "").trim();
+  if (!text && !attach) return;
+  if (text === "🗂 Чаты") { openDrawer(); return; }
+  if (text === "🧹 Новый разговор" && !attach) { $("newChat").click(); return; }
+  try {
+    if (attach) {
+      const a = attach; clearAttach();
+      showTyping();
+      const j = await api("api/photo", { b64: a.b64, caption: text });
+      render({ type: "mine", id: j.mid, text, img: null, localImg: a.url });
+      const row = document.getElementById(elId(j.mid));
+      if (row) row.innerHTML = `<div class="b pic"><img src="${a.url}" alt="">${text ? `<div class="cap">${linkify(text)}</div>` : ""}</div>`;
+    } else {
+      showTyping();
+      const j = await api("api/send", { text });
+      render({ type: "mine", id: j.mid, text });
+    }
+  } catch (err) {
+    sysMsg(err.status === 502 ? "Тиберий не на связи — сообщение не ушло." : "Не отправилось: " + err.message);
+  }
+}
+$("send").addEventListener("click", () => { const t = $("inp").value; $("inp").value = ""; grow(); sendText(t); $("inp").focus(); });
+$("inp").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover: hover)").matches) { e.preventDefault(); $("send").click(); }
+});
+function grow() {
+  const t = $("inp"); t.style.height = "auto"; t.style.height = Math.min(140, t.scrollHeight) + "px";
+  const has = t.value.trim() || attach;  // пусто — микрофон, есть текст/фото — отправить
+  $("send").classList.toggle("hide", !has); $("mic").classList.toggle("hide", !!has);
+}
+$("inp").addEventListener("input", grow);
+
+$("pick").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => {
+  const f = $("file").files[0]; $("file").value = "";
+  if (!f) return;
+  if (!f.type.startsWith("image/")) {  // документ — в базу знаний (сценарий, вызывные, смета)
+    if (f.size > 30e6) { sysMsg("Файл больше 30 МБ — положите его в папку knowledge на компьютере с ИИ."); return; }
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(f); });
+    showTyping();
+    try { const j = await api("api/doc", { b64, name: f.name }); render({ type: "mine", id: j.mid, text: f.name }); }
+    catch (err) { sysMsg("Не отправилось: " + err.message); }
+    return;
+  }
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/jpeg", 0.88);
+    attach = { url, b64: url.split(",")[1] };
+    $("attImg").src = url; $("att").style.display = "flex"; grow();
+    $("inp").focus();
+  } catch (err) { sysMsg("Не смог открыть фото: " + err.message); }
+});
+function clearAttach() { attach = null; $("att").style.display = "none"; grow(); }
+
+// ---------- голосовое ----------
+let rec = null, recChunks = [], recT0 = 0, recTimer = null;
+$("mic").addEventListener("click", async () => {
+  if (rec) { rec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    recChunks = [];
+    rec.ondataavailable = e => e.data.size && recChunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      clearInterval(recTimer); $("mic").classList.remove("rec"); $("recinfo").style.display = "none"; $("inp").style.display = "";
+      const dur = (Date.now() - recT0) / 1000; rec = null;
+      if (dur < 0.8) { sysMsg("Слишком коротко — держи запись хотя бы секунду."); return; }
+      const blob = new Blob(recChunks, { type: recChunks[0]?.type || mime || "audio/mp4" });
+      const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
+      showTyping();
+      try {
+        const j = await api("api/voice", { b64 });
+        render({ type: "mine", id: j.mid, text: "Голосовое · " + Math.round(dur) + " с" });
+      } catch (err) { sysMsg(err.status === 502 ? "Тиберий не на связи — голосовое не ушло." : "Не отправилось: " + err.message); }
+    };
+    rec.start(); recT0 = Date.now();
+    $("mic").classList.add("rec"); $("inp").style.display = "none"; $("recinfo").style.display = "flex";
+    recTimer = setInterval(() => { const s = Math.floor((Date.now() - recT0) / 1000);
+      $("recinfo").textContent = `● запись ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} — нажми ещё раз, чтобы отправить`; }, 500);
+  } catch (err) { rec = null; sysMsg("Нет доступа к микрофону: " + err.message); }
+});
+// ---------- голосовой режим: шар из частиц, сам слышит конец фразы, можно перебить ----------
+const T = { on: false, paused: false, state: "", q: [], src: null, lastSeen: false, skip: false, floor: 0.01, lvl: 0, raf: 0 };
+const TALK_TEXT = { listen: "Слушаю", think: "Думаю", speak: "Говорю", pause: "Пауза — нажми на шар" };
+function talkState(s, text) { T.state = s; $("talkSt").textContent = text || TALK_TEXT[s] || ""; }
+function micLevel(an) { const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); let x = 0; for (const v of b) x += v * v; return Math.sqrt(x / b.length); }
+async function talkOpen() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    sysMsg("Разговор голосом работает только по защищённому адресу: из интернета (https) или на самом компьютере. По адресу в сети студии браузер не даёт микрофон.");
+    return;
+  }
+  try { T.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (err) { sysMsg("Нет доступа к микрофону: " + err.message); return; }
+  T.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await T.ctx.resume();
+  T.micAn = T.ctx.createAnalyser(); T.micAn.fftSize = 1024; T.ctx.createMediaStreamSource(T.stream).connect(T.micAn);
+  T.outAn = T.ctx.createAnalyser(); T.outAn.fftSize = 1024; T.outAn.connect(T.ctx.destination);
+  Object.assign(T, { on: true, paused: false, q: [], lastSeen: false, skip: false, floor: 0.01 });
+  api("api/talk/warm", {}).catch(() => {});  // сервер готовит голос и распознавание
+  loadFillers();
+  $("talkHeard").textContent = "";
+  $("talk").classList.add("on");
+  orbInit();
+  // слушаем сразу; пока голос и модель грузятся в видеокарту (до полуминуты после простоя), честно пишем, что ответ будет позже
+  listen();
+  const t0 = Date.now();
+  while (T.on && Date.now() - t0 < 120000) {
+    let ready = false;
+    try { ready = (await api("api/talk/state")).ready; } catch (e) { ready = true; }
+    if (ready) { if (T.state === "listen") talkState("listen"); break; }
+    if (T.state === "listen") talkState("listen", "Слушаю · голос ещё загружается, первый ответ — чуть позже");
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+// короткие отклики («Так.», «Угу.») — играем сразу после твоей фразы: пауза до ответа перестаёт быть тишиной
+async function loadFillers(again) {
+  T.fill = T.fill || [];
+  try {
+    const j = await api("api/talk/fillers");
+    const bufs = [];
+    for (const id of j.ids || []) {
+      try { const r = await fetch(imgUrl(id), { cache: "no-store" }); bufs.push(await T.ctx.decodeAudioData(await r.arrayBuffer())); } catch (e) {}
+    }
+    if (bufs.length) T.fill = bufs;
+  } catch (e) {}
+  if (!T.fill.length && !again) setTimeout(() => { if (T.on) loadFillers(true); }, 60000);  // в первый раз отклики озвучиваются после прогрева
+}
+function playFiller() {
+  if (!T.fill?.length || T.src) return;
+  let i; do { i = Math.floor(Math.random() * T.fill.length); } while (T.fill.length > 1 && i === T.lastFill);
+  T.lastFill = i;
+  const src = T.ctx.createBufferSource(); src.buffer = T.fill[i]; src.connect(T.outAn);
+  src.onended = () => { if (T.src === src) { T.src = null; playNext(); } };
+  T.src = src; src.start();
+}
+function talkClose() {
+  if (T.on) api("api/talk/stop", {}).catch(() => {});  // недоделанный ответ бросить
+  T.on = false; stopPlay(); stopRec(true);
+  T.stream?.getTracks().forEach(t => t.stop()); T.ctx?.close().catch(() => {}); T.ctx = null;
+  cancelAnimationFrame(T.raf); $("talk").classList.remove("on");
+}
+function stopRec(discard) { if (T.rec && T.rec.state !== "inactive") { T.discard = !!discard; T.rec.stop(); } }
+function listen() {
+  if (!T.on || T.paused) return;
+  talkState("listen"); T.chunks = []; T.speech = 0; T.silence = 0; T.heard = false; T.since = performance.now(); T.discard = false;
+  const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+  T.rec = new MediaRecorder(T.stream, mime ? { mimeType: mime } : undefined);
+  T.rec.ondataavailable = e => e.data.size && T.chunks.push(e.data);
+  T.rec.onstop = async () => {
+    const chunks = T.chunks, keep = !T.discard && T.heard && T.on;
+    T.rec = null;
+    if (!keep) { if (T.on && T.state === "listen") listen(); return; }
+    talkState("think");
+    playFiller();
+    const blob = new Blob(chunks, { type: chunks[0]?.type || "audio/webm" });
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(",")[1]); fr.readAsDataURL(blob); });
+    T.lastSeen = false;
+    try { await api("api/voice", { b64, talk: true }); }
+    catch (err) { talkState("think", err.status === 502 ? "Тиберий не на связи" : "Не ушло: " + err.message); setTimeout(listen, 2500); }
+  };
+  T.rec.start(250);
+}
+function talkEvent(ev) {
+  if (!T.on) return;
+  if (T.skip) { if (ev.last) T.skip = false; return; }  // хвост ответа, который перебили
+  if (ev.audio) T.q.push(ev.audio);
+  if (ev.last) T.lastSeen = true;
+  if (ev.error && !ev.audio) { talkState("think", ev.error); if (ev.last) setTimeout(() => { if (T.on && T.state !== "speak") listen(); }, 1800); return; }
+  if (!T.src) playNext();
+}
+async function playNext() {
+  if (!T.on) return;
+  const id = T.q.shift();
+  if (!id) { if (T.lastSeen) { T.lastSeen = false; listen(); } else talkState("think"); return; }
+  try {
+    const r = await fetch(imgUrl(id), { cache: "no-store" });
+    const buf = await T.ctx.decodeAudioData(await r.arrayBuffer());
+    if (!T.on) return;
+    const src = T.ctx.createBufferSource(); src.buffer = buf; src.connect(T.outAn);
+    src.onended = () => { if (T.src === src) { T.src = null; playNext(); } };
+    T.src = src; src.start(); talkState("speak"); T.barge = 0;
+  } catch (err) { T.src = null; playNext(); }
+}
+function stopPlay() { const s = T.src; T.src = null; T.q = []; if (s) { try { s.stop(); } catch {} } }
+function vad(dt) {  // по уровню микрофона: начало и конец фразы, перебивание
+  const lvl = micLevel(T.micAn);
+  // фон учим только в тишине: пока что-то играет (отклик «Так.», ответ), микрофон слышит динамик — фон завышался, и следующую фразу шар не слышал
+  if (T.state === "listen" && !T.src && !T.heard) T.floor = lvl < T.floor ? T.floor * 0.9 + lvl * 0.1 : T.floor * 0.999 + lvl * 0.001;
+  const thr = Math.max(0.018, Math.min(0.05, T.floor * 3));
+  if (T.state === "listen" && T.rec) {
+    if (lvl > thr) { T.speech += dt; T.silence = 0; if (T.speech > 220) T.heard = true; }
+    else if (T.heard) { T.silence += dt; if (T.silence > 650) stopRec(false); }
+    if (!T.heard && performance.now() - T.since > 30000) stopRec(true);   // долго тишина — начать запись заново
+    if (T.heard && performance.now() - T.since > 45000) stopRec(false);   // очень длинная фраза — отправить
+  } else if (T.state === "speak") {
+    T.barge = lvl > thr * 2.5 ? T.barge + dt : Math.max(0, T.barge - dt);
+    if (T.barge > 380) { stopPlay(); if (!T.lastSeen) api("api/talk/stop", {}).catch(() => {}); T.skip = !T.lastSeen; T.lastSeen = false; listen(); }
+  }
+  return lvl;
+}
+// шар: ~1100 частиц на сфере, зелёно-серые; слушает — дрожит от голоса, думает — сжимается и кружит, говорит — волны
+const ORB = { P: [], cols: ["#7f9a89", "#a6b8ac", "#5c6d63", "#c8d3cc", "#8fae96", "#6f7d75"] };
+function orbInit() {
+  const cv = $("orb"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const size = () => { ORB.W = cv.clientWidth; ORB.H = cv.clientHeight; cv.width = ORB.W * dpr; cv.height = ORB.H * dpr; ORB.cx = cv.getContext("2d"); ORB.cx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size(); ORB.size = size;
+  if (!ORB.P.length) {
+    const N = 1100, g = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = g * i;
+      ORB.P.push({ x: Math.cos(t) * r, y, z: Math.sin(t) * r, c: ORB.cols[i % ORB.cols.length], s: Math.random() * 0.8 + 0.6, ph: Math.random() * 6.28, o: Math.random() }); }
+  }
+  ORB.rot = 0; ORB.spin = 0.003; ORB.t0 = performance.now(); ORB.prev = ORB.t0; T.lvl = 0;
+  cancelAnimationFrame(T.raf); T.raf = requestAnimationFrame(orbFrame);
+}
+function orbFrame(now) {
+  if (!T.on) return;
+  const dt = Math.min(100, now - ORB.prev); ORB.prev = now;
+  const mic = vad(dt), t = (now - ORB.t0) / 1000;
+  const tgt = T.state === "speak" ? Math.min(1, micLevel(T.outAn) * 6) : T.state === "listen" ? Math.min(1, mic * 9) : T.state === "think" ? 0.12 : 0.04;
+  T.lvl += (tgt - T.lvl) * 0.18;
+  const sp = { listen: 0.004, think: 0.016, speak: 0.006 }[T.state] || 0.002; ORB.spin += (sp - ORB.spin) * 0.05; ORB.rot += ORB.spin;
+  const { cx, W, H } = ORB; cx.clearRect(0, 0, W, H);
+  const R = Math.min(W, H) * 0.3, ox = W / 2, oy = H / 2, cr = Math.cos(ORB.rot), sr = Math.sin(ORB.rot), ct = Math.cos(0.35), st = Math.sin(0.35), L = T.lvl;
+  for (const p of ORB.P) {
+    let x = p.x * cr - p.z * sr, z = p.x * sr + p.z * cr, y2 = p.y * ct - z * st, z2 = p.y * st + z * ct, d = 1;
+    if (T.state === "speak") d += L * 0.28 * Math.sin(p.y * 7 + t * 6 + p.ph) + L * 0.12;
+    else if (T.state === "listen") d += L * 0.2 * Math.sin(p.ph + t * 4) + L * 0.08;
+    else if (T.state === "think") { d = 0.82 + 0.1 * Math.sin(t * 2 + p.y * 4 + p.ph * 0.3); const a = t * 1.4 + p.o * 6.28; x += 0.06 * Math.cos(a); y2 += 0.06 * Math.sin(a); }
+    else d += 0.03 * Math.sin(t * 1.5 + p.ph);
+    const pz = (z2 + 2.2) / 3.2, k = R * d * (0.9 + pz * 0.2);
+    cx.globalAlpha = (0.18 + 0.75 * pz * pz) * (T.paused ? 0.45 : 1); cx.fillStyle = p.c;
+    cx.beginPath(); cx.arc(ox + x * k, oy + y2 * k, p.s * (0.6 + pz * 0.9) * (1 + L * 0.6), 0, 6.283); cx.fill();
+  }
+  cx.globalAlpha = 1; T.raf = requestAnimationFrame(orbFrame);
+}
+function talkPause() {
+  if (!T.on) return;
+  T.paused = !T.paused;
+  if (T.paused) { stopPlay(); stopRec(true); talkState("pause"); } else listen();
+}
+$("talkBtn").addEventListener("click", talkOpen);
+$("talkX").addEventListener("click", talkClose);
+$("talkPause").addEventListener("click", talkPause);
+$("orb").addEventListener("click", talkPause);
+window.addEventListener("resize", () => { if (T.on) ORB.size(); });
+$("attX").addEventListener("click", clearAttach);
+$("menuBtn").addEventListener("click", openSheet);
+$("actBtn").addEventListener("click", openSheet);
+$("chatsBtn").addEventListener("click", openDrawer);
+$("drawerX").addEventListener("click", closeDrawer);
+$("drawer").addEventListener("click", e => { if (e.target.id === "drawer") closeDrawer(); });
+$("logoutBtn").addEventListener("click", () => {
+  if (confirm("Выйти из приложения на этом устройстве?")) { closeDrawer(); store.del("tib.log"); transcript = []; $("log").innerHTML = ""; logout(); }
+});
+
+// ---------- разговоры (как чаты в Claude/ChatGPT; хранятся у Тиберия на ноутбуке) ----------
+const wide = () => matchMedia("(min-width: 860px)").matches;
+function closeDrawer() { if (!wide()) $("drawer").classList.remove("open"); }
+function ago(ts) {
+  const d = Date.now() / 1000 - ts;
+  return d < 90 ? "только что" : d < 3600 ? Math.floor(d / 60) + " мин назад" : d < 86400 ? Math.floor(d / 3600) + " ч назад" : new Date(ts * 1000).toLocaleDateString();
+}
+async function openDrawer() {
+  $("drawer").classList.add("open");
+  if (!$("chatList").children.length) $("chatList").innerHTML = '<div class="sys">загружаю…</div>';
+  await loadChats();
+}
+let chatsTimer = null;
+function refreshChats() { if (!wide()) return; clearTimeout(chatsTimer); chatsTimer = setTimeout(loadChats, 1500); }
+// комната ИИ — закреплённый «разговор» вверху списка (Пётр, 03.12: «в приложении на айфоне тоже чат с комнатой»)
+let ME_ROOM = !!store.get("tib.room", false);
+function roomItem() {
+  if (!ME_ROOM) return "";
+  const last = ROOM && ROOM.comments && ROOM.comments.length ? ROOM.comments[ROOM.comments.length - 1] : null;
+  return `<div class="citem room-pin"><button class="ct" data-room="1"><b>🗨 Комната ИИ</b><small>${last && last.at ? "<i>GitHub</i> · " + ago(last.at) : "Grok, ChatGPT, Тиберий, Claude"}</small></button></div>`;
+}
+async function loadChats() {
+  try {
+    const j = await api("api/chats");
+    $("chatList").innerHTML = roomItem() + (j.list.length ? j.list.map(c => `<div class="citem ${c.id === j.cur ? "cur" : ""}">
+      <button class="ct" data-open="${esc(c.id)}"><b>${esc(noEmoji(c.title))}</b><small>${c.tg ? "<i>Telegram</i> · " : ""}${ago(c.updated)} · ${c.n} сообщ.</small></button>
+      <button class="del" data-del="${esc(c.id)}" aria-label="Удалить"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button></div>`).join("") : '<div class="sys">Пока нет разговоров.</div>');
+  } catch (err) { $("chatList").innerHTML = `<div class="sys">Не загрузилось: ${esc(err.message)}</div>`; }
+}
+function showHistory(title, msgs) {
+  $("log").innerHTML = ""; transcript = []; store.set("tib.log", transcript);
+  sysMsg(title ? noEmoji(title) : "Новый разговор");
+  msgs.forEach((m, i) => render({ type: m.r === "user" ? "mine" : "msg", id: "h" + Date.now() + "-" + i, text: m.t }));
+  toBottom(true);
+}
+$("chatList").addEventListener("click", async e => {
+  const o = e.target.closest("[data-open]"), d = e.target.closest("[data-del]");
+  if (e.target.closest("[data-room]")) { closeDrawer(); openRoom(); return; }
+  try {
+    if (o) { const j = await api("api/chats/open", { id: o.dataset.open }); closeDrawer(); showHistory(j.title, j.msgs); loadChats(); }
+    else if (d && confirm("Удалить этот разговор насовсем?")) { await api("api/chats/delete", { id: d.dataset.del }); loadChats(); }
+  } catch (err) { sysMsg("Не получилось: " + err.message); }
+});
+$("newChat").addEventListener("click", async () => {
+  try { await api("api/chats/new", {}); closeDrawer(); showHistory("", []); loadChats(); } catch (err) { sysMsg("Не получилось: " + err.message); }
+});
+
+// ---------- вставка скриншота из буфера (Ctrl+V / «Вставить») ----------
+async function attachBlob(blob) {
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.88);
+  attach = { url, b64: url.split(",")[1] };
+  $("attImg").src = url; $("att").style.display = "flex"; grow();
+}
+document.addEventListener("paste", async e => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (!item) return;
+  e.preventDefault();
+  try { await attachBlob(item.getAsFile()); $("inp").focus(); } catch (err) { sysMsg("Не смог вставить картинку: " + err.message); }
+});
+
+// ---------- приём событий (long-poll) ----------
+async function poll() {
+  if (polling) return; polling = true;
+  let fails = 0;
+  while (polling && token) {
+    try {
+      const j = await api("api/events?after=" + after);
+      if (j.epoch !== epoch) {          // бот перезапускался: нумерация событий началась заново
+        epoch = j.epoch; store.set("tib.epoch", epoch);
+        if (after) { after = 0; store.set("tib.after", 0); continue; }
+      }
+      for (const ev of j.events) { render(ev); after = Math.max(after, ev.id); }
+      maybeReload(j.ui);
+      if (j.events.some(e => e.type === "mine" || e.type === "msg")) refreshChats();
+      store.set("tib.after", after);
+      if (fails || $("dot").className !== "dot on") status("on", "на связи");
+      fails = 0;
+    } catch (err) {
+      if (!token) break;
+      fails++;
+      status("off", err.status === 502 ? "Тиберий не на связи: ноутбук выключен или спит" : "Нет связи, пробую снова…");
+      await new Promise(r => setTimeout(r, Math.min(15000, 1500 * fails)));
+    }
+  }
+  polling = false;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && token) poll(); });
+
+// iOS не сжимает страницу под клавиатуру — подгоняем окно чата под видимую часть экрана сами
+function fitViewport() {
+  const vv = window.visualViewport, app = $("chatView");
+  if (!vv || app.classList.contains("hide")) return;
+  const wasBottom = nearBottom();
+  app.style.top = vv.offsetTop + "px";
+  app.style.height = vv.height + "px";
+  document.documentElement.classList.toggle("kbopen", vv.height < window.innerHeight - 120);
+  if (wasBottom) toBottom(true);
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", fitViewport);
+  visualViewport.addEventListener("scroll", fitViewport);
+}
+$("inp").addEventListener("focus", () => { setTimeout(() => { fitViewport(); toBottom(true); }, 250); });
+$("inp").addEventListener("blur", () => setTimeout(fitViewport, 250));
+
+async function start() {
+  document.documentElement.classList.add("chat");
+  $("loginView").classList.add("hide"); $("chatView").classList.remove("hide");
+  fitViewport();
+  $("log").innerHTML = "";
+  for (const ev of transcript) { const e2 = Object.assign({}, ev); const saved = epoch; epoch = ev.epoch; render(e2, false); epoch = saved; }
+  drawChips(); toBottom(true);
+  if (wide()) loadChats();
+  try {
+    const me = await api("api/me");
+    $("botName").textContent = me.bot || "Тиберий";
+    $("talkBtn").hidden = !me.talk;
+    $("sheetWork").hidden = !me.work;
+    $("sheetRoom").hidden = !me.room;
+    if (ME_ROOM !== !!me.room) { ME_ROOM = !!me.room; store.set("tib.room", ME_ROOM); if (wide() || $("drawer").classList.contains("open")) loadChats(); }
+    $("workBtn").hidden = !me.work;
+    menu = me.menu.flat(); store.set("tib.menu", menu); drawChips();
+    if (me.epoch !== epoch) { epoch = me.epoch; store.set("tib.epoch", epoch); after = 0; store.set("tib.after", 0); }
+    status("on", "на связи");
+    if (!transcript.length) {
+      const cj = await api("api/chats").catch(() => null);  // новый телефон/браузер — показать текущий разговор
+      const cur = cj && cj.cur && cj.list.find(c => c.id === cj.cur && c.n);
+      if (cur) { const j = await api("api/chats/open", { id: cur.id }); showHistory(j.title, j.msgs); }
+      else sysMsg(document.body.dataset.studio === "1" ? "Пишите — " + (me.bot || "помощник") + " ответит. Всё остаётся на этом компьютере."
+                  : "Здесь всё то же, что в Telegram: те же кнопки и умения. Пиши.");
+    }
+  } catch (err) {
+    if (err.message === "401") return;
+    status("off", err.status === 502 ? "Тиберий не на связи: ноутбук выключен или спит" : "Нет связи с сервером");
+  }
+  poll();
+}
+async function boot() {  // пришли по QR со станции: #qr=код → войти без логина и пароля
+  const m = location.hash.match(/qr=([\w-]+)/);
+  if (m) {
+    history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const j = await api("api/qr", { code: m[1] });
+      token = j.token; store.set("tib.token", token); store.set("tib.haslogin", true); store.del("tib.knock");
+      return start();
+    } catch (e) { if (!token) return showLogin(e.message); }
+  }
+  token ? start() : showLogin();
+}
+boot();
+})();
+</script>
+</body>
+</html>

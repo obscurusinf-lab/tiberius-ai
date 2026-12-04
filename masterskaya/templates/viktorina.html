@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Викторина</title>
+<style>
+  /* === ОФОРМЛЕНИЕ === */
+  :root { --bg1: #12355b; --bg2: #2a7f62; --accent: #f4d35e; --ok: #3ddc84; --bad: #ff5c5c; --text: #ffffff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; user-select: none; -webkit-user-select: none; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text);
+         background: linear-gradient(180deg, var(--bg1), var(--bg2)); display: flex; flex-direction: column;
+         align-items: center; justify-content: center; padding: 20px; min-height: 100%; }
+  #card { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 14px; }
+  #progress { font-size: 16px; opacity: .85; text-align: center; }
+  #question { font-size: 26px; font-weight: 700; text-align: center; min-height: 3em; }
+  #answers { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  #answers button { font: inherit; font-size: 20px; padding: 16px; border: 0; border-radius: 14px; cursor: pointer;
+                    background: #ffffff22; color: var(--text); text-align: left; }
+  #answers button.ok { background: var(--ok); color: #111; }
+  #answers button.bad { background: var(--bad); }
+  #answers button:disabled { cursor: default; }
+  #note { font-size: 17px; text-align: center; min-height: 1.4em; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; text-align: center; padding: 24px; background: #000a; }
+  .screen h1 { font-size: 36px; }
+  .screen p { font-size: 18px; opacity: .9; }
+  .screen .big { font-size: 64px; }
+  .screen button { font: inherit; font-size: 24px; font-weight: 700; padding: 14px 34px; border: 0; border-radius: 16px;
+                   background: var(--accent); color: #222; cursor: pointer; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="progress"></div>
+  <div id="question"></div>
+  <div id="answers"></div>
+  <div id="note"></div>
+</div>
+
+<!-- === ЗАСТАВКА === -->
+<div id="start" class="screen">
+  <div class="big" id="startHero">🧠</div>
+  <h1 id="title">Викторина</h1>
+  <p id="credits">Студия «Без названия» · автор — Пётр · версия 1.0</p>
+  <p id="rules">Выбирай правильный ответ. Цифры 1–4 на клавиатуре тоже работают.</p>
+  <button id="play">Играть</button>
+</div>
+
+<!-- === ИТОГ === -->
+<div id="end" class="screen hidden">
+  <div class="big" id="endEmoji">🏆</div>
+  <h1 id="endTitle">Готово!</h1>
+  <p id="endText"></p>
+  <button id="again">Ещё раз</button>
+</div>
+
+<script>
+// === НАСТРОЙКИ ===
+const TITLE = "Викторина";
+const HERO_EMOJI = "🧠";
+const QUESTIONS = [   // вопрос, варианты, номер правильного (с нуля), пояснение
+  { q: "Какая столица Австралии?", a: ["Сидней", "Канберра", "Мельбурн", "Перт"], right: 1,
+    note: "Сидней больше, но столица — Канберра." },
+  { q: "Сколько ног у паука?", a: ["6", "8", "10", "12"], right: 1, note: "Восемь. Шесть — у насекомых." },
+  { q: "Что тяжелее: килограмм ваты или килограмм железа?", a: ["Вата", "Железо", "Одинаково", "Зависит от погоды"], right: 2,
+    note: "Килограмм есть килограмм." },
+  { q: "Какая планета ближе всех к Солнцу?", a: ["Венера", "Земля", "Марс", "Меркурий"], right: 3, note: "Меркурий." },
+  { q: "Сколько минут в часе?", a: ["50", "60", "100", "24"], right: 1, note: "Шестьдесят." },
+];
+const PRAISE = ["Верно!", "Точно!", "Так держать!"];
+const OOPS = ["Мимо!", "Не угадал!", "Почти!"];
+
+// === СОСТОЯНИЕ ===
+let i = 0, score = 0, locked = false;
+
+// === ВОПРОС ===
+function show() {
+  const Q = QUESTIONS[i];
+  document.getElementById("progress").textContent = "Вопрос " + (i + 1) + " из " + QUESTIONS.length + " · очки: " + score;
+  document.getElementById("question").textContent = Q.q;
+  document.getElementById("note").textContent = "";
+  const box = document.getElementById("answers");
+  box.innerHTML = "";
+  Q.a.forEach((txt, k) => {
+    const b = document.createElement("button");
+    b.textContent = (k + 1) + ". " + txt;
+    b.onclick = () => answer(k);
+    box.appendChild(b);
+  });
+  locked = false;
+}
+function answer(k) {
+  if (locked) return;
+  locked = true;
+  const Q = QUESTIONS[i], btns = document.querySelectorAll("#answers button");
+  btns.forEach(b => b.disabled = true);
+  btns[Q.right].classList.add("ok");
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  if (k === Q.right) { score += 1; document.getElementById("note").textContent = pick(PRAISE) + " " + (Q.note || ""); }
+  else { btns[k].classList.add("bad"); document.getElementById("note").textContent = pick(OOPS) + " " + (Q.note || ""); }
+  setTimeout(next, 1600);
+}
+function next() {
+  i += 1;
+  if (i >= QUESTIONS.length) return finish();
+  show();
+}
+
+// === ИТОГ ===
+function finish() {
+  const all = QUESTIONS.length;
+  document.getElementById("endEmoji").textContent = score === all ? "🏆" : score >= all / 2 ? "🙂" : "🤔";
+  document.getElementById("endTitle").textContent = score === all ? "Идеально!" : "Готово!";
+  document.getElementById("endText").textContent = "Правильных ответов: " + score + " из " + all;
+  document.getElementById("end").classList.remove("hidden");
+}
+function start() {
+  i = 0; score = 0;
+  document.getElementById("start").classList.add("hidden");
+  document.getElementById("end").classList.add("hidden");
+  show();
+}
+addEventListener("keydown", e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= 4) answer(n - 1); });
+document.getElementById("title").textContent = TITLE;
+document.getElementById("startHero").textContent = HERO_EMOJI;
+document.getElementById("play").onclick = start;
+document.getElementById("again").onclick = start;
+</script>
+</body>
+</html>

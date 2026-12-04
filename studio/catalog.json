@@ -1,0 +1,1823 @@
+{
+ "_about": "Каталог моделей «Тиберий для студии» (обновлён 19.11.2026 по обзорам и карточкам моделей на Hugging Face). vram_gb — видеопамять, чтобы работало быстро; mem_gb (языковые) — видеопамять + оперативка, без которых вообще не запустится; size_gb — скачать. commercial: true / false / \"verify\" (читать условия). integration: bot — Тиберий умеет пользоваться; comfy — ставится, работает в ComfyUI, в Тиберий ещё не подключена; manual — установщик только показывает, ставить вручную по source/note. Тексты (title/use/pros/cons) — простым языком; техническое имя — tech; tested — проверено в работе на ноутбуке с RTX 5070 Ti 12 ГБ.",
+ "updated": "2026-11-19",
+ "models": [
+  {
+   "id": "gemma4-e4b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Gemma 4 E4B",
+   "use": "помощник на обычном ноутбуке без мощной видеокарты",
+   "size_gb": 6.6,
+   "vram_gb": 7,
+   "mem_gb": 10,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "отвечает быстро даже на слабом компьютере",
+    "понимает скриншоты и фото"
+   ],
+   "cons": [
+    "в сложных вопросах ошибается чаще старших моделей"
+   ],
+   "rank": 2,
+   "moe": false,
+   "ollama": "gemma4:e4b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gemma4:e4b"
+   },
+   "tech": "Gemma 4 E4B",
+   "tested": false,
+   "q": 2,
+   "gguf": {
+    "url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+    "sha256": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+    "size_gb": 4.98
+   }
+  },
+  {
+   "id": "qwen35-9b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.5 9B",
+   "use": "запасной помощник для слабых компьютеров",
+   "size_gb": 6.6,
+   "vram_gb": 8,
+   "mem_gb": 12,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "лёгкий"
+   ],
+   "cons": [
+    "новые модели того же размера умнее"
+   ],
+   "rank": 2,
+   "moe": false,
+   "ollama": "qwen3.5:9b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "qwen3.5:9b"
+   },
+   "tech": "Qwen3.5 9B",
+   "tested": true,
+   "q": 2,
+   "gguf": {
+    "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+    "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+    "size_gb": 5.68
+   }
+  },
+  {
+   "id": "gemma4-12b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Gemma 4 12B",
+   "use": "основной помощник: вопросы, разбор сценария и документов, скриншоты",
+   "size_gb": 8.0,
+   "vram_gb": 10,
+   "mem_gb": 14,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "быстро: ответ за несколько секунд",
+    "читает сценарий целиком, понимает фото и скриншоты",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "в сложных вопросах иногда выдумывает — для них есть «Подумать глубже»"
+   ],
+   "rank": 3,
+   "moe": false,
+   "ollama": "gemma4:12b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gemma4:12b"
+   },
+   "tech": "Gemma 4 12B",
+   "tested": true,
+   "q": 3,
+   "gguf": {
+    "url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    "sha256": "0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+    "size_gb": 7.12
+   }
+  },
+  {
+   "id": "phi4-14b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Phi-4 14B",
+   "use": "точные расчёты и логика: сметы, графики, проверка цифр",
+   "size_gb": 9.1,
+   "vram_gb": 11,
+   "mem_gb": 16,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "сильна в счёте и логике"
+   ],
+   "cons": [
+    "читает за раз только ~20 страниц",
+    "не понимает картинки"
+   ],
+   "rank": 2,
+   "moe": false,
+   "ollama": "phi4:14b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "phi4:14b"
+   },
+   "tech": "Phi-4 14B",
+   "tested": false,
+   "q": 2
+  },
+  {
+   "id": "gpt-oss-20b",
+   "kind": "llm",
+   "role": "main",
+   "title": "gpt-oss 20B",
+   "use": "рассуждения по шагам: планирование, разбор спорных решений",
+   "size_gb": 13.8,
+   "vram_gb": 16,
+   "mem_gb": 18,
+   "license": "Apache 2.0 (+ правила использования)",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "можно выбрать, насколько долго думать",
+    "быстрая для своего размера"
+   ],
+   "cons": [
+    "не понимает картинки"
+   ],
+   "rank": 3,
+   "moe": true,
+   "ollama": "gpt-oss:20b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gpt-oss:20b"
+   },
+   "tech": "gpt-oss 20B",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "mistral-small-32",
+   "kind": "llm",
+   "role": "main",
+   "title": "Mistral Small 3.2 24B",
+   "use": "аккуратная работа с текстом по шаблону: вызывные, списки, письма",
+   "size_gb": 15.2,
+   "vram_gb": 18,
+   "mem_gb": 22,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "хорошо держит формат и инструкции",
+    "понимает картинки"
+   ],
+   "cons": [
+    "старше и слабее новых моделей"
+   ],
+   "rank": 3,
+   "moe": false,
+   "ollama": "mistral-small3.2:24b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "mistral-small3.2:24b"
+   },
+   "tech": "Mistral Small 3.2 24B",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "gemma4-26b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Gemma 4 26B",
+   "use": "помощник уровнем выше, но почти такой же быстрый",
+   "size_gb": 18.7,
+   "vram_gb": 21,
+   "mem_gb": 26,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "умнее 12B при похожей скорости",
+    "читает сценарий целиком, понимает картинки"
+   ],
+   "cons": [
+    "на видеокарте 12 ГБ — заметно медленнее"
+   ],
+   "rank": 4,
+   "moe": true,
+   "ollama": "gemma4:26b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gemma4:26b"
+   },
+   "tech": "Gemma 4 26B A4B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "qwen36-35b-a3b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.6 35B",
+   "use": "сильный помощник для компьютера со средней видеокартой и 32 ГБ памяти",
+   "size_gb": 22.6,
+   "vram_gb": 25,
+   "mem_gb": 28,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "уровень крупной модели на обычном железе",
+    "сильна в знаниях и анализе"
+   ],
+   "cons": [
+    "на диске 23 ГБ",
+    "на 12 ГБ видеопамяти отвечает медленнее"
+   ],
+   "rank": 4,
+   "moe": true,
+   "ollama": "qwen3.6:35b-a3b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "qwen3.6:35b-a3b"
+   },
+   "tech": "Qwen3.6 35B-A3B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "qwen38-27b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.8 27B",
+   "use": "лучший помощник для одной мощной видеокарты (24 ГБ): разбор сценария, аналитика, документы",
+   "size_gb": 17.7,
+   "vram_gb": 20,
+   "mem_gb": 24,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "лучшая в своём классе на ноябрь 2026",
+    "понимает фото и видео",
+    "читает сценарий и пачку документов целиком"
+   ],
+   "cons": [
+    "нужна видеокарта 24 ГБ"
+   ],
+   "rank": 5,
+   "moe": false,
+   "ollama": "qwen3.8:27b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "qwen3.8:27b"
+   },
+   "tech": "Qwen3.8 27B (Q4)",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "gemma4-31b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Gemma 4 31B",
+   "use": "крупный помощник от Google для видеокарты 24 ГБ",
+   "size_gb": 20.4,
+   "vram_gb": 23,
+   "mem_gb": 28,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "читает сценарий целиком, понимает картинки"
+   ],
+   "cons": [
+    "чуть слабее Qwen3.8 27B"
+   ],
+   "rank": 4,
+   "moe": false,
+   "ollama": "gemma4:31b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gemma4:31b"
+   },
+   "tech": "Gemma 4 31B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "qwen38-27b-q8",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.8 27B — полная точность",
+   "use": "максимум качества для рабочей станции (32–48 ГБ) или Mac",
+   "size_gb": 29.1,
+   "vram_gb": 33,
+   "mem_gb": 40,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "почти без потерь качества",
+    "место под очень длинные документы"
+   ],
+   "cons": [
+    "нужна видеокарта на 32 ГБ или Mac с 48+ ГБ"
+   ],
+   "rank": 6,
+   "moe": false,
+   "ollama": "hf.co/unsloth/Qwen3.8-27B-GGUF:Q8_0",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "hf.co/unsloth/Qwen3.8-27B-GGUF:Q8_0"
+   },
+   "tech": "Qwen3.8 27B (Q8, почти без потерь)",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "llama33-70b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Llama 3.3 70B",
+   "use": "крупная проверенная временем модель",
+   "size_gb": 42.5,
+   "vram_gb": 48,
+   "mem_gb": 56,
+   "license": "Llama 3.3 Community (коммерция до 700 млн пользователей)",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "зрелая, широко используется"
+   ],
+   "cons": [
+    "Qwen3.8 27B умнее при втрое меньшем размере",
+    "нужно 48 ГБ видеопамяти"
+   ],
+   "rank": 4,
+   "moe": false,
+   "ollama": "llama3.3:70b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "llama3.3:70b"
+   },
+   "tech": "Llama 3.3 70B",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "gpt-oss-120b",
+   "kind": "llm",
+   "role": "main",
+   "title": "gpt-oss 120B",
+   "use": "сильные рассуждения на рабочей станции или Mac Studio",
+   "size_gb": 65.4,
+   "vram_gb": 80,
+   "mem_gb": 80,
+   "license": "Apache 2.0 (+ правила использования)",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "очень сильна в рассуждениях",
+    "быстрая для своего размера"
+   ],
+   "cons": [
+    "не понимает картинки",
+    "нужно 80 ГБ памяти"
+   ],
+   "rank": 6,
+   "moe": true,
+   "ollama": "gpt-oss:120b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "gpt-oss:120b"
+   },
+   "tech": "gpt-oss 120B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "qwen35-122b",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.5 122B",
+   "use": "крупная модель для Mac Studio или сервера",
+   "size_gb": 81.4,
+   "vram_gb": 90,
+   "mem_gb": 96,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "понимает картинки"
+   ],
+   "cons": [
+    "81 ГБ, а Qwen3.8 27B почти не хуже"
+   ],
+   "rank": 5,
+   "moe": true,
+   "ollama": "qwen3.5:122b",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "qwen3.5:122b"
+   },
+   "tech": "Qwen3.5 122B-A10B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "qwen38-flash-next",
+   "kind": "llm",
+   "role": "main",
+   "title": "Qwen3.8 Flash-Next",
+   "use": "уровень лучших облачных помощников на машине со 128 ГБ памяти",
+   "size_gb": 120.1,
+   "vram_gb": 128,
+   "mem_gb": 128,
+   "license": "Qwen Community 1.0",
+   "commercial": "verify",
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "сильнейшая модель, которую реально поставить в студии"
+   ],
+   "cons": [
+    "нужно 128 ГБ памяти",
+    "лицензия: для коммерции нужна проверка условий"
+   ],
+   "rank": 7,
+   "moe": true,
+   "ollama": "qwen3.8-flash-next:125b-a6b-q4_K_M",
+   "integration": "bot",
+   "env": {
+    "OLLAMA_MODEL": "qwen3.8-flash-next:125b-a6b-q4_K_M"
+   },
+   "tech": "Qwen3.8 Flash-Next 125B-A6B",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "deepseek-v4-flash",
+   "kind": "llm",
+   "role": "main",
+   "title": "DeepSeek V4 Flash",
+   "use": "топ-уровень для сервера студии",
+   "size_gb": 104,
+   "vram_gb": 128,
+   "mem_gb": 112,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "читает огромные объёмы текста за раз"
+   ],
+   "cons": [
+    "нужен сервер со 128 ГБ+"
+   ],
+   "rank": 7,
+   "moe": true,
+   "integration": "manual",
+   "source": "https://huggingface.co/unsloth/DeepSeek-V4-Flash-GGUF",
+   "tech": "DeepSeek V4 Flash 284B-A13B",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "glm53-flash",
+   "kind": "llm",
+   "role": "main",
+   "title": "GLM-5.3 Flash",
+   "use": "уровень облачных моделей на сервере с 256 ГБ",
+   "size_gb": 200,
+   "vram_gb": 256,
+   "mem_gb": 256,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "понимает фото и видео",
+    "читает огромные объёмы"
+   ],
+   "cons": [
+    "нужен сервер на 256 ГБ"
+   ],
+   "rank": 8,
+   "moe": true,
+   "integration": "manual",
+   "source": "https://huggingface.co/unsloth/GLM-5.3-Flash-GGUF",
+   "tech": "GLM-5.3-Flash 320B-A18B",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "deepseek-v41-flash",
+   "kind": "llm",
+   "role": "main",
+   "title": "DeepSeek V4.1 Flash",
+   "use": "лучшая открытая модель на ноябрь 2026",
+   "size_gb": 395,
+   "vram_gb": 256,
+   "mem_gb": 305,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "лучшие оценки среди тех, что можно поставить у себя"
+   ],
+   "cons": [
+    "~400 ГБ — серверный класс"
+   ],
+   "rank": 9,
+   "moe": true,
+   "integration": "manual",
+   "source": "https://huggingface.co/unsloth",
+   "tech": "DeepSeek V4.1-Flash (1017)",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "glm53",
+   "kind": "llm",
+   "role": "main",
+   "title": "GLM-5.3",
+   "use": "серверный класс: стойка с ускорителями",
+   "size_gb": 343,
+   "vram_gb": 384,
+   "mem_gb": 384,
+   "license": "GLM-5.3 (своя лицензия)",
+   "commercial": "verify",
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "одна из сильнейших открытых моделей"
+   ],
+   "cons": [
+    "нужно 384–512 ГБ памяти",
+    "своя лицензия — проверить условия"
+   ],
+   "rank": 9,
+   "moe": false,
+   "integration": "manual",
+   "source": "https://huggingface.co/zai-org",
+   "tech": "GLM-5.3 753B",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "qwen38-27b-iq3",
+   "kind": "llm",
+   "role": "deep",
+   "title": "Qwen3.8 27B — компактная",
+   "use": "кнопка «Подумать глубже»: второе мнение по сложному вопросу и разбор ошибок",
+   "size_gb": 12,
+   "vram_gb": 12,
+   "mem_gb": 16,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "умнее и реже выдумывает, чем основной помощник",
+    "помещается в видеокарту 12 ГБ"
+   ],
+   "cons": [
+    "отвечает в 3–4 раза медленнее (около минуты)"
+   ],
+   "rank": 4,
+   "moe": false,
+   "ollama": "hf.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_XXS",
+   "integration": "bot",
+   "env": {
+    "DEEP_MODEL": "hf.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_XXS"
+   },
+   "tech": "Qwen3.8 27B (IQ3_XXS) — «Подумать глубже»",
+   "tested": true,
+   "q": 4
+  },
+  {
+   "id": "bge-m3",
+   "kind": "embed",
+   "role": "embed",
+   "title": "Поиск по документам",
+   "use": "находит нужное место в сценарии, вызывных, договорах и заметках проекта",
+   "ollama": "bge-m3",
+   "size_gb": 1.2,
+   "vram_gb": 1.7,
+   "mem_gb": 8,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "env": {
+    "EMBED_MODEL": "bge-m3"
+   },
+   "integration": "bot",
+   "pros": [
+    "ищет по смыслу, а не только по словам",
+    "хорошо понимает русский"
+   ],
+   "cons": [
+    "в очень больших архивах точнее модель ниже"
+   ],
+   "required": true,
+   "tech": "bge-m3",
+   "tested": true,
+   "q": 3,
+   "gguf": {
+    "url": "https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf",
+    "sha256": "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167",
+    "size_gb": 0.63
+   }
+  },
+  {
+   "id": "voice-server",
+   "kind": "search",
+   "role": "search",
+   "title": "Точный поиск и распознавание речи",
+   "use": "перепроверяет найденные куски документов (ответы по документам точнее) и быстро распознаёт голосовые на видеокарте",
+   "size_gb": 6.9,
+   "vram_gb": 2,
+   "ram_gb": 8,
+   "license": "MIT (Whisper), Apache 2.0 (bge-reranker)",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "integration": "bot",
+   "required": true,
+   "hf_repos": {
+    "openai/whisper-large-v3-turbo": "whisper-turbo",
+    "BAAI/bge-reranker-v2-m3": "reranker"
+   },
+   "pros": [
+    "ответы по документам точнее: лишние куски отсеиваются",
+    "голосовое распознаётся за секунду"
+   ],
+   "cons": [
+    "ещё ~7 ГБ на диске (вместе с PyTorch)"
+   ],
+   "tech": "bge-reranker-v2-m3 + Whisper large-v3-turbo",
+   "tested": true,
+   "q": 3
+  },
+  {
+   "id": "qwen3-embed-8b",
+   "kind": "embed",
+   "role": "embed",
+   "title": "Поиск по документам — точный",
+   "use": "для больших архивов: несколько проектов, сотни документов",
+   "ollama": "qwen3-embedding:8b",
+   "size_gb": 4.7,
+   "vram_gb": 5.2,
+   "mem_gb": 8,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "env": {
+    "EMBED_MODEL": "qwen3-embedding:8b"
+   },
+   "integration": "bot",
+   "pros": [
+    "точнее находит нужный кусок"
+   ],
+   "cons": [
+    "медленнее разбирает новые документы"
+   ],
+   "tech": "Qwen3 Embedding 8B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "flux2-klein-4b",
+   "kind": "image",
+   "title": "FLUX.2 klein",
+   "use": "быстрые черновые картинки: раскадровка, варианты кадра, мудборд",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "flux-2-klein-4b-fp8.safetensors",
+     "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors",
+     "gb": 3.79
+    },
+    {
+     "dir": "vae",
+     "name": "flux2-vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors",
+     "gb": 0.31
+    }
+   ],
+   "size_gb": 4.1,
+   "vram_gb": 8,
+   "ram_gb": 16,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "картинка за 3 секунды",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "проще по деталям, чем Qwen",
+    "надписи по-русски с ошибками"
+   ],
+   "integration": "bot",
+   "rank": 2,
+   "role": "fast",
+   "needs": [
+    "qwen3-4b-te"
+   ],
+   "env": {
+    "KLEIN_UNET": "flux-2-klein-4b-fp8.safetensors"
+   },
+   "tech": "FLUX.2 klein 4B",
+   "tested": true,
+   "q": 3
+  },
+  {
+   "id": "zimage-turbo-nvfp4",
+   "kind": "image",
+   "title": "Z-Image Turbo",
+   "use": "перерисовать фото в другом стиле: эскиз, акварель, нуар, пиксель-арт",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "z_image_turbo_nvfp4.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/diffusion_models/z_image_turbo_nvfp4.safetensors",
+     "gb": 4.2
+    }
+   ],
+   "size_gb": 4.2,
+   "vram_gb": 8,
+   "ram_gb": 16,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "за 5 секунд",
+    "хорошо сохраняет композицию фото",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "только видеокарты RTX 50xx"
+   ],
+   "integration": "bot",
+   "rank": 3,
+   "role": "restyle",
+   "needs": [
+    "qwen3-4b-te",
+    "zimage-vae"
+   ],
+   "env": {
+    "UNET": "z_image_turbo_nvfp4.safetensors"
+   },
+   "gpu": "blackwell",
+   "tech": "Z-Image Turbo (nvfp4)",
+   "tested": true,
+   "q": 3
+  },
+  {
+   "id": "zimage-turbo-bf16",
+   "kind": "image",
+   "title": "Z-Image Turbo — для RTX 30/40 и Mac",
+   "use": "то же: перерисовка фото в стиле",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "z_image_turbo_bf16.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+     "gb": 11.46
+    }
+   ],
+   "size_gb": 11.5,
+   "vram_gb": 14,
+   "ram_gb": 32,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "работает на любой видеокарте NVIDIA и на Mac"
+   ],
+   "cons": [
+    "медленнее версии для RTX 50xx"
+   ],
+   "integration": "bot",
+   "rank": 2,
+   "role": "restyle",
+   "needs": [
+    "qwen3-4b-te",
+    "zimage-vae"
+   ],
+   "env": {
+    "UNET": "z_image_turbo_bf16.safetensors"
+   },
+   "tech": "Z-Image Turbo (bf16)",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "qwen-image-21",
+   "kind": "image",
+   "title": "Qwen Image 2.1",
+   "use": "лучшие картинки и надписи по-русски — только для некоммерческих проектов",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+     "gb": 6.76
+    },
+    {
+     "dir": "text_encoders",
+     "name": "qwen3vl_8b_int8_convrot.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+     "gb": 8.71
+    },
+    {
+     "dir": "vae",
+     "name": "qwen_image_2.1_vae_bf16.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+     "gb": 0.63
+    }
+   ],
+   "size_gb": 16.1,
+   "vram_gb": 12,
+   "ram_gb": 32,
+   "license": "Qwen Research License",
+   "commercial": false,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "лучшее качество из проверенных",
+    "надписи по-русски почти без ошибок",
+    "правит фото словами"
+   ],
+   "cons": [
+    "лицензия запрещает коммерческое использование"
+   ],
+   "integration": "bot",
+   "rank": 5,
+   "role": "draw",
+   "env": {
+    "QWEN_UNET": "qwen_image_2.1_turbo_int8_convrot.safetensors"
+   },
+   "tech": "Qwen Image 2.1 Turbo",
+   "tested": true,
+   "q": 5
+  },
+  {
+   "id": "qwen-image-2512",
+   "kind": "image",
+   "title": "Qwen Image 2512",
+   "use": "детальные картинки, плакаты, вывески, обложки — для коммерческих проектов",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "qwen_image_2512_fp8_e4m3fn.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+     "gb": 19.03
+    },
+    {
+     "dir": "text_encoders",
+     "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "gb": 8.74
+    },
+    {
+     "dir": "vae",
+     "name": "qwen_image_vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+     "gb": 0.24
+    },
+    {
+     "dir": "loras",
+     "name": "Wuli-Qwen-Image-2512-Turbo-LoRA-2steps-V1.0-bf16.safetensors",
+     "url": "https://huggingface.co/Wuli-art/Qwen-Image-2512-Turbo-LoRA-2-Steps/resolve/main/Wuli-Qwen-Image-2512-Turbo-LoRA-2steps-V1.0-bf16.safetensors",
+     "gb": 2.2
+    }
+   ],
+   "size_gb": 30.2,
+   "vram_gb": 12,
+   "ram_gb": 32,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "можно в коммерческом проекте",
+    "сильна в надписях и сложных сценах"
+   ],
+   "cons": [
+    "тяжёлая: ~30 ГБ на диске",
+    "на видеокарте 12 ГБ медленнее"
+   ],
+   "integration": "bot",
+   "rank": 4,
+   "role": "draw",
+   "env": {
+    "Q25_UNET": "qwen_image_2512_fp8_e4m3fn.safetensors",
+    "QWEN_PREFER": "commercial"
+   },
+   "tech": "Qwen-Image 2512",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "flux2-klein-9b",
+   "kind": "image",
+   "title": "FLUX.2 klein 9B",
+   "use": "черновые картинки с лучшими деталями",
+   "files": [],
+   "size_gb": 18,
+   "vram_gb": 12,
+   "ram_gb": 32,
+   "license": "FLUX Non-Commercial",
+   "commercial": false,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "заметно детальнее младшей версии"
+   ],
+   "cons": [
+    "некоммерческая лицензия"
+   ],
+   "integration": "manual",
+   "rank": 0,
+   "note": "Файлы: black-forest-labs/FLUX.2-klein-9B + Comfy-Org/flux2-klein-9B (энкодер)",
+   "tech": "FLUX.2 klein 9B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "sdxl",
+   "kind": "image",
+   "title": "Stable Diffusion XL",
+   "use": "тысячи готовых стилей от сообщества: «под плёнку», «под комикс», конкретные художественные манеры",
+   "files": [
+    {
+     "dir": "checkpoints",
+     "name": "sd_xl_base_1.0.safetensors",
+     "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors",
+     "gb": 6.46
+    }
+   ],
+   "size_gb": 6.5,
+   "vram_gb": 8,
+   "ram_gb": 16,
+   "license": "OpenRAIL++ (коммерция с ограничениями по содержанию)",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "огромный выбор готовых стилей",
+    "лёгкая"
+   ],
+   "cons": [
+    "2023 год — заметно хуже новых",
+    "не умеет надписи"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Stable Diffusion XL",
+   "tested": false,
+   "q": 2
+  },
+  {
+   "id": "kandinsky5-t2i",
+   "kind": "image",
+   "title": "Kandinsky 5",
+   "use": "российская модель картинок",
+   "files": [],
+   "size_gb": 12,
+   "vram_gb": 16,
+   "ram_gb": 32,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "хорошо понимает русские описания",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [],
+   "integration": "manual",
+   "rank": 0,
+   "note": "kandinskylab/Kandinsky-5.0-T2I-Lite-sft-Diffusers",
+   "tech": "Kandinsky 5.0 Image Lite",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "qwen-image-edit-2511",
+   "kind": "edit",
+   "title": "Qwen Image Edit",
+   "use": "правка фото словами: убрать человека, сменить костюм, свет, погоду — для коммерческих проектов",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "qwen_image_edit_2511_fp8mixed.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+     "gb": 19.12
+    },
+    {
+     "dir": "text_encoders",
+     "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "gb": 8.74
+    },
+    {
+     "dir": "vae",
+     "name": "qwen_image_vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+     "gb": 0.24
+    },
+    {
+     "dir": "loras",
+     "name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+     "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+     "gb": 0.79
+    }
+   ],
+   "size_gb": 28.9,
+   "vram_gb": 12,
+   "ram_gb": 32,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "можно в коммерческом проекте",
+    "держит лицо и детали",
+    "принимает до 3 фото: «костюм с первого на человека со второго»"
+   ],
+   "cons": [
+    "тяжёлая (~30 ГБ)",
+    "на видеокарте 12 ГБ медленнее"
+   ],
+   "integration": "bot",
+   "rank": 4,
+   "role": "edit",
+   "env": {
+    "QE_UNET": "qwen_image_edit_2511_fp8mixed.safetensors"
+   },
+   "tech": "Qwen-Image-Edit 2511",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "realesrgan-x4",
+   "kind": "upscale",
+   "title": "Увеличение в 4 раза",
+   "use": "довести картинку до печатного разрешения: плакат, реквизит, презентация",
+   "files": [
+    {
+     "dir": "upscale_models",
+     "name": "RealESRGAN_x4plus.pth",
+     "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+     "gb": 0.06
+    }
+   ],
+   "size_gb": 0.1,
+   "vram_gb": 2,
+   "ram_gb": 8,
+   "license": "BSD-3",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "мгновенно",
+    "почти ничего не весит"
+   ],
+   "cons": [
+    "на лицах бывает «пластик»"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Real-ESRGAN x4",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "wan22-ti2v-5b",
+   "kind": "video",
+   "title": "Wan 2.2 — ролик",
+   "use": "5-секундный ролик по описанию или из кадра раскадровки — для аниматика и превиза",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "wan2.2_ti2v_5B_fp16.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+     "gb": 9.31
+    },
+    {
+     "dir": "text_encoders",
+     "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "gb": 6.27
+    },
+    {
+     "dir": "vae",
+     "name": "wan2.2_vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors",
+     "gb": 1.31
+    }
+   ],
+   "size_gb": 16.9,
+   "vram_gb": 8,
+   "ram_gb": 32,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "и по тексту, и из картинки",
+    "идёт на видеокарте 8–12 ГБ"
+   ],
+   "cons": [
+    "5 секунд — около 9 минут",
+    "без звука"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Wan 2.2 TI2V 5B",
+   "tested": false,
+   "q": 2
+  },
+  {
+   "id": "wan22-i2v-14b",
+   "kind": "video",
+   "title": "Wan 2.2 — оживить кадр",
+   "use": "из кадра раскадровки или фото локации — движение камеры, действие",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+     "gb": 13.31
+    },
+    {
+     "dir": "diffusion_models",
+     "name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+     "gb": 13.31
+    },
+    {
+     "dir": "loras",
+     "name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+     "gb": 1.14
+    },
+    {
+     "dir": "loras",
+     "name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+     "gb": 1.14
+    },
+    {
+     "dir": "text_encoders",
+     "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "gb": 6.27
+    },
+    {
+     "dir": "vae",
+     "name": "wan_2.1_vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
+     "gb": 0.24
+    }
+   ],
+   "size_gb": 35.4,
+   "vram_gb": 16,
+   "ram_gb": 64,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "лучшее открытое «фото → видео»",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "нужна видеокарта 16+ ГБ и 64 ГБ памяти",
+    "без звука"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Wan 2.2 I2V 14B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "wan22-t2v-14b",
+   "kind": "video",
+   "title": "Wan 2.2 — ролик, качество",
+   "use": "ролик по описанию в качестве выше",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+     "gb": 13.31
+    },
+    {
+     "dir": "diffusion_models",
+     "name": "wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+     "gb": 13.31
+    },
+    {
+     "dir": "loras",
+     "name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+     "gb": 1.14
+    },
+    {
+     "dir": "loras",
+     "name": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+     "gb": 1.14
+    },
+    {
+     "dir": "text_encoders",
+     "name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "gb": 6.27
+    },
+    {
+     "dir": "vae",
+     "name": "wan_2.1_vae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
+     "gb": 0.24
+    }
+   ],
+   "size_gb": 35.4,
+   "vram_gb": 16,
+   "ram_gb": 64,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "нужна видеокарта 16+ ГБ",
+    "без звука"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Wan 2.2 T2V 14B",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "hunyuanvideo-15",
+   "kind": "video",
+   "title": "HunyuanVideo 1.5",
+   "use": "быстрое «фото → видео» для превиза",
+   "files": [
+    {
+     "dir": "diffusion_models",
+     "name": "hunyuanvideo1.5_480p_i2v_step_distilled_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_480p_i2v_step_distilled_fp8_scaled.safetensors",
+     "gb": 7.76
+    },
+    {
+     "dir": "text_encoders",
+     "name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "gb": 8.74
+    },
+    {
+     "dir": "text_encoders",
+     "name": "byt5_small_glyphxl_fp16.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors",
+     "gb": 0.41
+    },
+    {
+     "dir": "clip_vision",
+     "name": "sigclip_vision_patch14_384.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/clip_vision/sigclip_vision_patch14_384.safetensors",
+     "gb": 0.8
+    },
+    {
+     "dir": "vae",
+     "name": "hunyuanvideo15_vae_fp16.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors",
+     "gb": 2.35
+    }
+   ],
+   "size_gb": 20.1,
+   "vram_gb": 14,
+   "ram_gb": 32,
+   "license": "Tencent Hunyuan Community (не для ЕС, Великобритании, Кореи)",
+   "commercial": "verify",
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "около минуты на ролик на мощной видеокарте"
+   ],
+   "cons": [
+    "лицензия с ограничениями по странам — проверить",
+    "без звука"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "HunyuanVideo 1.5 (480p, фото→видео)",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "ltx2",
+   "kind": "video",
+   "title": "LTX-2",
+   "use": "ролики со звуком в высоком разрешении",
+   "files": [],
+   "size_gb": 27,
+   "vram_gb": 32,
+   "ram_gb": 64,
+   "license": "LTX-2 Community (платно при выручке > $10 млн)",
+   "commercial": "verify",
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "звук синхронно с картинкой",
+    "до 4K"
+   ],
+   "cons": [
+    "нужна видеокарта 32+ ГБ",
+    "платная лицензия для крупных компаний"
+   ],
+   "integration": "manual",
+   "rank": 0,
+   "note": "Lightricks/LTX-2",
+   "tech": "LTX-2 19B",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "kandinsky6-lite",
+   "kind": "video",
+   "title": "Kandinsky 6",
+   "use": "российская модель видео со звуком",
+   "files": [],
+   "size_gb": 10,
+   "vram_gb": 12,
+   "ram_gb": 32,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "5 секунд со звуком",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "требования к железу точно не известны"
+   ],
+   "integration": "manual",
+   "rank": 0,
+   "note": "kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers",
+   "tech": "Kandinsky 6.0 Lite",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "voice-ru",
+   "kind": "voice",
+   "role": "voice",
+   "title": "Голосовые сообщения",
+   "use": "надиктовать вопрос или заметку голосом, получить ответ голосом",
+   "size_gb": 1.2,
+   "ram_gb": 8,
+   "license": "MIT (Whisper, Piper); голоса Piper — у каждого своя",
+   "commercial": "verify",
+   "platforms": [
+    "windows"
+   ],
+   "script": "download-voice.bat",
+   "integration": "bot",
+   "pros": [
+    "не занимает видеокарту",
+    "удобно на площадке, когда руки заняты"
+   ],
+   "cons": [
+    "распознаёт около 10 секунд",
+    "голос ответа простой, без эмоций",
+    "пока только Windows"
+   ],
+   "tech": "Голос: Whisper large-v3-turbo + Piper",
+   "tested": true,
+   "q": 2
+  },
+  {
+   "id": "gigaam-v3",
+   "kind": "stt",
+   "title": "GigaAM v3 (Сбер)",
+   "use": "расшифровка речи: читки, интервью, черновой звук",
+   "size_gb": 0.9,
+   "vram_gb": 2,
+   "license": "MIT",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "самая точная расшифровка русской речи",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [],
+   "integration": "manual",
+   "source": "https://huggingface.co/ai-sage/GigaAM-v3",
+   "tech": "GigaAM v3 (Сбер)",
+   "tested": false,
+   "q": 5
+  },
+  {
+   "id": "voxtral-mini",
+   "kind": "stt",
+   "title": "Voxtral Mini",
+   "use": "расшифровка и пересказ записей на разных языках",
+   "size_gb": 9,
+   "vram_gb": 10,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "понимает смысл, а не только слова"
+   ],
+   "cons": [
+    "русский отдельно не проверяли"
+   ],
+   "integration": "manual",
+   "source": "https://huggingface.co/mistralai/Voxtral-Mini-3B-2507",
+   "tech": "Voxtral Mini 3B (Mistral)",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "qwen3-tts",
+   "kind": "tts",
+   "title": "Qwen3-TTS",
+   "use": "черновая озвучка по образцу голоса — для аниматика, превиза, рыбы",
+   "size_gb": 4,
+   "vram_gb": 6,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "повторяет голос по короткому образцу"
+   ],
+   "cons": [
+    "русские голоса «из коробки» слабые",
+    "только с письменного согласия владельца голоса"
+   ],
+   "integration": "manual",
+   "source": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+   "tech": "Qwen3-TTS 1.7B",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "espeech",
+   "kind": "tts",
+   "title": "ESpeech",
+   "use": "естественная русская черновая озвучка",
+   "size_gb": 1.5,
+   "vram_gb": 4,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "русская разработка, звучит живо"
+   ],
+   "cons": [
+    "почти нет документации"
+   ],
+   "integration": "manual",
+   "source": "https://huggingface.co/ESpeech/ESpeech-TTS-1_RL-V2",
+   "tech": "ESpeech TTS",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "f5-tts-ru",
+   "kind": "tts",
+   "title": "F5-TTS (русский)",
+   "use": "самая выразительная черновая озвучка",
+   "size_gb": 1.4,
+   "vram_gb": 4,
+   "license": "CC-BY-NC 4.0",
+   "commercial": false,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "лучшая выразительность в обзорах"
+   ],
+   "cons": [
+    "некоммерческая лицензия"
+   ],
+   "integration": "manual",
+   "source": "https://huggingface.co/Misha24-10/F5-TTS_RUSSIAN",
+   "tech": "F5-TTS Russian",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "silero-v5",
+   "kind": "tts",
+   "title": "Silero v5",
+   "use": "мгновенная озвучка текста",
+   "size_gb": 0.1,
+   "vram_gb": 0,
+   "license": "только образовательные цели",
+   "commercial": false,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "самая быстрая, правильные ударения"
+   ],
+   "cons": [
+    "лицензия не разрешает коммерцию"
+   ],
+   "integration": "manual",
+   "source": "https://github.com/snakers4/silero-models",
+   "tech": "Silero v5 (ru)",
+   "tested": false,
+   "q": 2
+  },
+  {
+   "id": "ace-step-15",
+   "kind": "music",
+   "title": "ACE-Step — музыка",
+   "use": "временная музыка для аниматика и тизера, песня по тексту",
+   "files": [
+    {
+     "dir": "checkpoints",
+     "name": "ace_step_1.5_turbo_aio.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/main/checkpoints/ace_step_1.5_turbo_aio.safetensors",
+     "gb": 9.34
+    }
+   ],
+   "size_gb": 9.3,
+   "vram_gb": 6,
+   "ram_gb": 16,
+   "license": "MIT / Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "pros": [
+    "песня с вокалом за секунды",
+    "можно в коммерческом проекте"
+   ],
+   "cons": [
+    "русский вокал не проверяли"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "ACE-Step 1.5 (turbo)",
+   "tested": false,
+   "q": 4
+  },
+  {
+   "id": "hunyuan3d-21",
+   "kind": "3d",
+   "title": "Hunyuan3D — 3D по картинке",
+   "use": "3D-модель предмета или декорации по эскизу — для превиза и реквизита",
+   "files": [
+    {
+     "dir": "checkpoints",
+     "name": "hunyuan_3d_v2.1.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors",
+     "gb": 6.86
+    }
+   ],
+   "size_gb": 6.9,
+   "vram_gb": 10,
+   "ram_gb": 32,
+   "license": "Tencent Hunyuan Community (не для ЕС, Великобритании, Кореи)",
+   "commercial": "verify",
+   "platforms": [
+    "windows",
+    "linux"
+   ],
+   "pros": [
+    "модель с текстурами по одной картинке"
+   ],
+   "cons": [
+    "лицензия с ограничениями по странам — проверить"
+   ],
+   "integration": "comfy",
+   "rank": 0,
+   "tech": "Hunyuan3D 2.1",
+   "tested": false,
+   "q": 3
+  },
+  {
+   "id": "qwen3-4b-te",
+   "kind": "part",
+   "title": "Текстовый энкодер Qwen3-4B (для FLUX.2 klein и Z-Image)",
+   "size_gb": 5.2,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "files": [
+    {
+     "dir": "text_encoders",
+     "name": "qwen_3_4b_fp8_mixed.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+     "gb": 5.25
+    }
+   ],
+   "env": {
+    "CLIP": "qwen_3_4b_fp8_mixed.safetensors"
+   }
+  },
+  {
+   "id": "zimage-vae",
+   "kind": "part",
+   "title": "VAE для Z-Image",
+   "size_gb": 0.3,
+   "license": "Apache 2.0",
+   "commercial": true,
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "files": [
+    {
+     "dir": "vae",
+     "name": "ae.safetensors",
+     "url": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/ae.safetensors",
+     "gb": 0.31
+    }
+   ],
+   "env": {
+    "VAE": "ae.safetensors"
+   }
+  }
+ ]
+}

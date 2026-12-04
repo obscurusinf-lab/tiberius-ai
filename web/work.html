@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тиберий — разбор сценария</title>
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<meta name="ui-ver" content="__UI_VER__">
+<style>
+/* Окно сверки: всё, где нужна точность — метки двух моделей, источник, решение человека */
+@font-face { font-family: "Onest"; font-display: swap; font-weight: 100 900; src: url(onest-cyr.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Onest"; font-display: swap; font-weight: 100 900; src: url(onest-lat.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+2212; }
+:root { --bg: #0b0b0c; --panel: #111113; --card: #18181b; --text: #ededee; --soft: #e2e2e4; --muted: #8b8b91; --faint: #5f5f65;
+  --line: #1c1c1f; --line-2: #2a2a2e; --m1: #8fb4ff; --m2: #f0a3c4; --ok: #7cc9a0; --bad: #f08a8a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.5 "Onest", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--text); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+.brand { font-weight: 700; font-size: 16px; margin-right: 6px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs a, .tabs button { padding: 8px 14px; border-radius: 999px; color: var(--muted); text-decoration: none; border: 1px solid transparent; background: none; }
+.tabs .on { background: var(--card); color: var(--text); border-color: var(--line-2); }
+.grow { flex: 1 1 40px; }
+.pill { height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); }
+.pill:hover { border-color: var(--muted); color: var(--text); }
+.pill:disabled { opacity: .35; cursor: default; }
+.pill.solid { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 500; }
+select.pill { padding-right: 10px; max-width: 280px; }
+.search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); }
+.search input { background: none; border: 0; outline: none; width: 160px; color: var(--text); }
+/* три колонки: сцены | текст | метки. Узко — метки встают над текстом (Пётр: «метки должны быть наверху») */
+.wrap { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(360px, 520px); grid-template-areas: "left mid right";
+  align-items: stretch; min-height: calc(100dvh - 63px); min-width: 0; }
+.left { grid-area: left; min-width: 0; border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.mid { grid-area: mid; min-width: 0; padding: 20px 28px; border-right: 1px solid var(--line); }
+.right { grid-area: right; min-width: 0; padding: 18px; }
+@media (max-width: 1560px) {
+  .wrap { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); grid-template-areas: "left right" "left mid"; grid-template-rows: auto 1fr; }
+  .right { border-bottom: 1px solid var(--line); max-height: 55dvh; overflow-y: auto; }
+  .mid { border-right: 0; }
+}
+@media (max-width: 860px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "right" "mid"; }
+  .left { border-right: 0; border-bottom: 1px solid var(--line); }
+  .right { max-height: none; }
+}
+.item .go { flex: 1; display: block; padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; font-size: 15px; text-align: left; cursor: pointer; }
+.item .go:hover { text-decoration: underline; }
+.item .own { color: var(--m1); font-size: 12px; }
+.lab { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12.5px; }
+.chip.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 500; }
+.list { display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: calc(100dvh - 300px); }
+.sc { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; background: none; text-align: left; color: var(--soft); width: 100%; }
+.sc:hover { background: var(--panel); }
+.sc.on { background: var(--card); border-color: var(--line-2); color: var(--text); }
+.sc .n { font-weight: 600; min-width: 42px; }
+.sc .pl { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+.dot.check { background: var(--m2); } .dot.done { background: var(--ok); }
+.cnt { font-size: 11.5px; color: var(--m2); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 14px 0 0; }
+.sh { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.sh h1 { margin: 0; font-size: 22px; }
+.round { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 18px; }
+.round:disabled { opacity: .3; cursor: default; }
+.meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.text { position: relative; margin-top: 14px; max-width: 680px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+  font-size: 15px; line-height: 1.75; white-space: pre-wrap; color: var(--soft); }
+.text mark { color: var(--text); background: none; border-radius: 3px; padding: 0 1px; cursor: pointer; }
+.text mark.both { background: rgba(237,237,238,.15); }
+.text mark.a { border-bottom: 2px solid var(--m1); } .text mark.b { border-bottom: 2px solid var(--m2); }
+.text mark.human { border-bottom: 2px solid var(--ok); }
+.text mark.bad { text-decoration: line-through; text-decoration-color: var(--bad); }
+.text mark.on { outline: 1.5px solid var(--text); background: rgba(237,237,238,.3); }
+.addbtn { position: absolute; z-index: 4; padding: 6px 12px; border-radius: 999px; border: 0; background: var(--text); color: var(--bg); font-weight: 500; font-size: 13px; }
+.sum { padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); margin-top: 10px; }
+.sum b { display: block; }
+.sum span { color: var(--muted); font-size: 12.5px; }
+.tbl { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1.3fr) 40px 40px minmax(0, 1.1fr); font-size: 13px; }
+.tbl > div { padding: 9px 6px; border-bottom: 1px solid var(--line); }
+.tbl .h { color: var(--muted); border-bottom-color: var(--line-2); padding: 6px; }
+.tbl .c { text-align: center; }
+.tbl .row-on { background: var(--panel); }
+.tbl .cat { font-size: 11px; color: var(--muted); }
+.tbl .val { font-weight: 600; }
+.tbl .val.bad { text-decoration: line-through; text-decoration-color: var(--bad); color: var(--muted); }
+.tbl .q { display: block; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: left; cursor: pointer; }
+.tbl .q:hover { color: var(--text); text-decoration: underline; }
+.yes1 { color: var(--m1); } .yes2 { color: var(--m2); } .no { color: var(--faint); }
+.dec { color: var(--soft); } .dec.ok { color: var(--ok); } .dec.bad { color: var(--bad); }
+.acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.acts button { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12.5px; }
+.acts button:hover { border-color: var(--muted); color: var(--text); }
+.bulk { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.queue { margin-top: 10px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--m2); color: var(--soft); font-size: 13px; }
+.kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 12px; color: var(--text); }
+.note { color: var(--muted); padding: 28px 0; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 999px; display: none; z-index: 20; }
+.dlg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; z-index: 15; place-items: center; }
+.dlg.open { display: grid; }
+.dlg .box { width: min(420px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line-2); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.dlg label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.dlg input, .dlg select { height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); }
+.items { display: flex; flex-direction: column; gap: 8px; max-width: 900px; }
+.item { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--panel); }
+.item .t { display: flex; gap: 10px; align-items: baseline; }
+.item .t b { flex: 1; font-size: 15px; }
+.item .t span { color: var(--muted); font-size: 12.5px; }
+.item .s { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.item .s button { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12.5px; text-align: left; }
+.item .s button.chk { border-color: var(--m2); }
+.rtabs { display: flex; gap: 4px; margin-bottom: 14px; flex-wrap: wrap; }
+.rtabs button { padding: 7px 13px; border-radius: 999px; border: 1px solid transparent; background: none; color: var(--muted); }
+.rtabs button.on { background: var(--card); color: var(--text); border-color: var(--line-2); }
+.tabs span.on { padding: 8px 14px; border-radius: 999px; background: var(--card); color: var(--text); border: 1px solid var(--line-2); }
+.tbl .go { display: block; padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; cursor: pointer; font-size: 13.5px; }
+.tbl .go:hover { text-decoration: underline; }
+.tbl .own { color: var(--m1); font-size: 12px; }
+.tbl .trk { display: inline-block; margin-top: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 11.5px; }
+.tbl .trk:hover { border-color: var(--muted); color: var(--text); }
+.acts button.del { color: var(--bad); }
+.dlg label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--soft); }
+.dlg label.chk input { height: auto; }
+.text mark.flash { animation: flash 1.2s ease 2; }
+@keyframes flash { 50% { background: rgba(237,237,238,.55); } }
+/* сценарий — как американка: моноширинный, шапка, ремарка во всю ширину, персонаж и реплика с отступом */
+.text.script { font-family: "Courier New", Courier, monospace; font-size: 15px; line-height: 1.5; white-space: normal; max-width: 720px; padding: 32px 40px; }
+.script .ln { white-space: pre-wrap; margin: 0 0 12px; }
+.script .hd { font-weight: 700; text-transform: uppercase; }
+.script .cue { margin: 12px 0 0 37%; text-transform: uppercase; }
+.script .par { margin: 0 0 0 30%; max-width: 40%; }
+.script .dia { margin: 0 0 12px 18%; max-width: 62%; }
+.script .tr { text-align: right; text-transform: uppercase; }
+.trk-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.trk-h b { font-size: 17px; }
+.trk-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.trk-list button { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--soft); }
+.trk-list button:hover { border-color: var(--line-2); }
+.trk-list button.cur { border-color: var(--text); color: var(--text); }
+.trk-list .q { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.ilist { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+/* разделы слева, как в «Анастатике»: Сценарий · Персонажи · Предметы · Локации · Таймлайн · Карта связей */
+.app { display: grid; grid-template-columns: 180px minmax(0, 1fr); }
+.side { border-right: 1px solid var(--line); padding: 18px 8px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 63px; align-self: start; height: calc(100dvh - 63px); }
+.side button { text-align: left; padding: 10px 14px; border-radius: 12px; border: 0; background: none; color: var(--muted); font-size: 15px; letter-spacing: .02em; }
+.side button:hover { color: var(--text); background: var(--panel); }
+.side button.on { color: var(--text); background: var(--card); font-weight: 600; }
+.view[hidden] { display: none !important; }
+#v-other { padding: 26px 34px 60px; min-width: 0; }
+#v-other h2 { margin: 0 0 4px; font-size: 26px; }
+.vsub { color: var(--muted); margin-bottom: 18px; max-width: 900px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--panel); min-width: 0; }
+.card h3 { margin: 0 0 2px; font-size: 16px; }
+.card .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+.card .own { color: var(--m1); font-size: 12.5px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--soft); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+.sch { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sch button { padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sch button:hover { border-color: var(--muted); color: var(--text); }
+.sch button.chk { border-color: var(--m2); }
+.sch button.sp { color: var(--text); font-weight: 600; }
+.cont { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.cont button { text-align: left; padding: 6px 8px; border-radius: 8px; border: 0; background: none; color: var(--soft); font-size: 13px; }
+.cont button:hover { background: var(--card); }
+.cont b { color: var(--text); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.more { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12.5px; text-decoration: underline; }
+.sect { margin: 26px 0 10px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.single { display: flex; flex-wrap: wrap; gap: 6px; }
+.single button { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--soft); font-size: 13px; text-align: left; }
+.single button small { color: var(--faint); margin-left: 6px; }
+.day { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.day b { font-size: 15px; }
+.day .sl { display: flex; flex-direction: column; gap: 4px; }
+.day .sl button { text-align: left; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--soft); }
+.day .sl button b { font-size: 13px; margin-right: 8px; }
+.graph { width: 100%; max-width: 1100px; height: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.graph text { fill: var(--soft); font: 12px Onest, sans-serif; pointer-events: none; }
+.graph line { stroke: var(--line-2); }
+.graph g.n { cursor: pointer; }
+.graph.hl line { opacity: .12; } .graph.hl line.on { opacity: 1; stroke: var(--m1); }
+.graph.hl g.n { opacity: .3; } .graph.hl g.n.on { opacity: 1; }
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { position: sticky; top: 0; z-index: 4; height: auto; flex-direction: row; overflow-x: auto; padding: 8px; background: var(--bg); border-right: 0; border-bottom: 1px solid var(--line); }
+  .side button { white-space: nowrap; padding: 8px 12px; font-size: 14px; }
+  #v-other { padding: 18px 16px 40px; }
+}
+.midcol { display: flex; flex-direction: column; padding-bottom: 0; }
+.midcol > #mid { flex: 1 1 auto; }
+.ask { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); margin: 18px -28px 0; padding: 10px 28px 14px; }
+.asklog { max-height: 38dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.asklog:not(:empty) { padding-bottom: 10px; }
+.am { max-width: 92%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.am.me { align-self: flex-end; background: var(--card); border: 1px solid var(--line-2); }
+.am.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.am.st { color: var(--muted); font-style: italic; background: none; border: 0; padding: 2px 4px; }
+.am .kb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
+.am .kb button { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--soft); font-size: 12.5px; }
+.am .kb button:hover { border-color: var(--muted); }
+.askrow { display: flex; align-items: flex-end; gap: 8px; }
+.askrow textarea { flex: 1; min-height: 38px; max-height: 140px; resize: none; padding: 8px 14px; border-radius: 19px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); outline: none; font: inherit; line-height: 1.45; }
+.askrow textarea:focus { border-color: var(--muted); }
+.askrow .chip { height: 38px; white-space: nowrap; }
+@media (max-width: 860px) { .ask { margin: 14px -16px 0; padding: 10px 16px 12px; } .askrow { flex-wrap: wrap; } .askrow textarea { flex-basis: 100%; order: -1; } }
+@media (max-width: 860px) { .mid { padding: 16px; } .list { max-height: 40dvh; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand" id="brand">Тиберий</span>
+  <nav class="tabs"><a href="./" title="Вернуться в чат">Чат</a><span class="on" id="tabCheck">Разбор сценария</span></nav>
+  <select class="pill" id="proj" aria-label="Проект"></select>
+  <span class="grow"></span>
+  <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" placeholder="предмет или слово" aria-label="Найти сцены"></label>
+  <button class="pill" id="queueBtn"title="Все спорные метки проекта по одной: модели разошлись — ты решаешь «верно» или «нет»">Разобрать спорные</button>
+  <button class="pill" id="sheetBtn" title="Таблица одной графы по сценам — реквизитору, костюмеру, транспорту">Выгрузить цеху</button>
+</div>
+
+<div class="app">
+<nav class="side" id="side" aria-label="Разделы">
+  <button data-v="script" class="on">Сценарий</button>
+  <button data-v="chars">Персонажи</button>
+  <button data-v="items">Предметы</button>
+  <button data-v="places">Локации</button>
+  <button data-v="days">Таймлайн</button>
+  <button data-v="graph">Карта связей</button>
+</nav>
+<div class="view" id="v-other" hidden></div>
+<div class="wrap view" id="checkView">
+  <aside class="left">
+    <div><div class="lab">Сцены</div><div class="meta" id="projMeta"></div></div>
+    <div class="chips" id="flt">
+      <button class="chip on" data-f="all">Все</button><button class="chip" data-f="check">Спорные</button>
+      <button class="chip" data-f="done">Проверено</button><button class="chip" data-f="untagged">Без разметки</button>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="meta" style="line-height:1.8"><span class="dot check" style="display:inline-block"></span> есть спорные &nbsp;
+      <span class="dot done" style="display:inline-block"></span> размечено &nbsp; <span class="dot" style="display:inline-block"></span> без разметки</div>
+  </aside>
+  <main class="mid midcol"><div id="mid"><div class="note">Выбери сцену слева.</div></div>
+    <div class="ask" id="ask">
+      <div class="asklog" id="askLog"></div>
+      <form class="askrow" id="askForm">
+        <button type="button" class="chip on" id="askCtx" title="Добавить к вопросу, какая сцена открыта">про эту сцену</button>
+        <textarea id="askInp" rows="1" placeholder="Спросить Тиберия: «где ещё этот реквизит?», «что тут с массовкой?»" aria-label="Вопрос Тиберию"></textarea>
+        <button class="pill solid" id="askGo">Спросить</button>
+      </form>
+    </div>
+  </main>
+  <section class="right"><div class="rtabs" id="rtabs"><button data-r="scene" class="on">Метки сцены</button><button data-r="track" hidden>Предмет</button></div><div id="right"></div></section>
+</div>
+
+</div><!-- .app -->
+<div class="dlg" id="addDlg"><form class="box" id="addForm">
+  <b id="addTitle">Новая метка</b>
+  <label>Графа<select id="addCat"></select></label>
+  <label>Название (как в поэпизоднике: «пистолет Стёпы», «лимузин Зубра»)<input id="addVal" maxlength="80" required></label>
+  <label>Чей (персонаж) — для континьюити<input id="addOwner" maxlength="40" list="castList" placeholder="необязательно"></label>
+  <datalist id="castList"></datalist>
+  <label id="addQuoteL">Цитата из сцены<input id="addQuote" readonly></label>
+  <label id="addEvL" class="chk"><input type="checkbox" id="addEv"> То же название во всех сценах проекта, где стояло старое</label>
+  <div class="acts"><button type="submit" class="pill solid" id="addGo">Добавить</button><button type="button" class="pill" id="addX">Отмена</button></div>
+</form></div>
+<div class="dlg" id="sheetDlg"><div class="box">
+  <b>Выгрузить цеху</b>
+  <span class="meta">Одна графа по сценам — для реквизитора, костюмера, транспорта.</span>
+  <label>Графа<select id="sheetCat"></select></label>
+  <label>Проект<select id="sheetProj"></select></label>
+  <div class="acts"><button class="pill solid" data-fmt="xlsx">Excel</button><button class="pill" data-fmt="pdf">PDF</button><button class="pill" data-fmt="csv">CSV</button><button class="pill" id="sheetX">Закрыть</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let token = null; try { token = JSON.parse(localStorage.getItem("tib.token")); } catch {}
+const S = { rmode: "scene", track: null, edit: null, projects: [], cats: [], doc: null, flt: "all", q: "", scenes: [], scene: null, focus: null, queue: null, qi: 0, kind: "props", sel: null };
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store",
+    headers: Object.assign({ "X-Token": token || "" }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { location.href = "./"; throw new Error("Нужно войти"); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = "none", 2600); }
+
+async function boot() {
+  if (!token) { location.href = "./"; return; }
+  try { const j = await api("api/work/projects"); S.projects = j.projects; S.cats = j.cats; }
+  catch (e) { $("mid").innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  if (!S.projects.length) { $("mid").innerHTML = '<div class="note">Сценариев в базе нет. Пришли сценарий в чат — он разложится по сценам, потом «разметка».</div>'; return; }
+  $("proj").innerHTML = S.projects.map(p => `<option value="${p.id}">${esc(p.project)}, ${esc(p.series)}</option>`).join("");
+  $("sheetProj").innerHTML = '<option value="">Все проекты</option>' + S.projects.map(p => `<option value="${p.id}">${esc(p.project)}, ${esc(p.series)}</option>`).join("");
+  const opts = S.cats.map(c => `<option value="${c.key}">${esc(c.name)}</option>`).join("");
+  $("addCat").innerHTML = opts; $("sheetCat").innerHTML = opts;
+  const last = localStorage.getItem("tib.work.doc");
+  S.doc = S.projects.find(p => p.id === last) ? last : S.projects[0].id;
+  const hq = (location.hash.match(/q=([^&]+)/) || [])[1];  // из чата: «Разобрать в окне сверки» — сразу с этим словом
+  if (hq) { S.q = decodeURIComponent(hq); $("q").value = S.q; }
+  const want = (location.hash.match(/scene=([0-9a-f]{10})/) || [])[1];  // из панели сцены в чате: «В окне сверки»
+  if (want) { try { const d = await api("api/work/scene?id=" + want); if (S.projects.find(p => p.id === d.doc_id)) S.doc = d.doc_id; } catch {} }
+  $("proj").value = S.doc;
+  await loadScenes(!!want);
+  if (want) openScene(want);
+}
+function proj() { return S.projects.find(p => p.id === S.doc) || {}; }
+async function loadScenes(keep) {
+  const p = proj();
+  $("projMeta").textContent = `${p.scenes} сцен · размечено ${p.tagged} · спорных ${p.check}`;
+  $("flt").querySelectorAll(".chip").forEach(b => b.classList.toggle("on", b.dataset.f === S.flt));
+  const j = await api(`api/work/scenes?doc=${S.doc}&filter=${S.flt}&q=${encodeURIComponent(S.q)}`);
+  S.scenes = j.scenes;
+  drawList();
+  if (!keep && S.scenes.length) openScene(S.scenes[0].id);
+  else if (!S.scenes.length) { $("mid").innerHTML = '<div class="note">Таких сцен нет.</div>'; $("right").innerHTML = ""; }
+}
+function drawList() {
+  $("list").innerHTML = S.scenes.map(s => `<button class="sc${S.scene && S.scene.id === s.id ? " on" : ""}" data-s="${s.id}"><span class="dot ${s.status}"></span>`
+    + `<span class="n">${esc(s.n)}</span><span class="pl">${esc(s.ie)}. ${esc(s.place)}${s.time ? ", " + esc(s.time) : ""}</span>`
+    + (s.check ? `<span class="cnt">${s.check}</span>` : "") + (s.hit === "text" ? '<span class="cnt" title="слово в тексте, в разметке нет">текст</span>' : "") + `</button>`).join("")
+    || '<div class="note">Нет сцен.</div>';
+}
+const CACHE = new Map();  // сцены, которые уже открывали или подгрузили заранее: клик — сразу, свежие данные — следом
+function fetchScene(id) {
+  const p = api("api/work/scene?id=" + id).then(d => { CACHE.set(id, { d, t: Date.now() }); return d; });
+  p.catch(() => CACHE.delete(id));
+  return p;
+}
+function prefetch(id) { if (id && !CACHE.has(id)) fetchScene(id).catch(() => {}); }
+async function openScene(id, focus) {
+  S.focus = focus || null;
+  const want = id; S.want = id;
+  const c = CACHE.get(id);
+  $("list").querySelectorAll(".sc").forEach(b => b.classList.toggle("on", b.dataset.s === id));  // подсветка сразу, до ответа
+  if (c) { S.scene = c.d; drawScene(); }
+  else $("txt") && ($("txt").style.opacity = ".45");
+  let d;
+  try { d = await fetchScene(id); } catch (e) { if (!c) toast(e.message); return; }
+  if (S.want !== want) return;  // пока грузилось, уже нажали другую сцену
+  const same = c && JSON.stringify(c.d) === JSON.stringify(d);
+  S.scene = d;
+  if (!same) drawScene();
+  const on = $("list").querySelector(".sc.on"); if (on) on.scrollIntoView({ block: "nearest" });
+  prefetch(S.next); prefetch(S.prev);
+}
+function cls(t) { return t.bad ? "bad" : t.by_human ? "human" : t.a && t.b ? "both" : t.a ? "a" : t.b ? "b" : "both"; }
+// --- сценарий как американка: шапка, ремарка, персонаж, реплика. Метки — по смещениям в исходном тексте ---
+const CUE_RE = /^[А-ЯЁA-Z][А-ЯЁA-Z0-9 .\-']{0,28}( ?\((?:ЗК|ВК|З\.К\.|V\.O\.|O\.S\.|ПРОД\.|CONT'D|[А-ЯЁа-яёa-z. ]{1,12})\))?$/;
+const HEAD_RE = /^\s*(?:(?:сцена|scene)\s*)?[\d\-–=]*[а-яёa-z]?[.)\s]*\s*(ИНТ|НАТ|INT|EXT|I\/E)\b/i;
+const TR_RE = /^(ЗТМ|ЗАТЕМНЕНИЕ|СМЕНА КАДРА|ВЫХОД ИЗ ЗТМ|CUT TO|FADE (IN|OUT)|КОНЕЦ.*)[.:]?$/;
+function markedSlice(text, spans, a, b) {
+  let html = "", at = a;
+  for (const [x, y, t] of spans) {
+    if (y <= at || x >= b) continue;
+    const s0 = Math.max(x, at), e0 = Math.min(y, b);
+    html += esc(text.slice(at, s0)) + `<mark class="${cls(t)}${S.focus === t.id ? " on" : ""}" data-t="${t.id}">${esc(text.slice(s0, e0))}</mark>`;
+    at = e0;
+  }
+  return html + esc(text.slice(at, b));
+}
+function scriptHtml(text, spans) {
+  const lines = []; let p = 0;
+  for (const ln of text.split("\n")) { lines.push([p, p + ln.length, ln]); p += ln.length + 1; }
+  let out = "", afterCue = false, first = true;
+  for (const [a, b, ln] of lines) {
+    const t = ln.trim();
+    if (!t) { afterCue = false; continue; }
+    const lead = ln.length - ln.trimStart().length, a0 = a + lead, b0 = a0 + t.length;
+    if (first && (HEAD_RE.test(t) || /^[\d\-–]+[а-я]?\.\s/.test(t)) || HEAD_RE.test(t)) { out += `<div class="ln hd">${markedSlice(text, spans, a0, b0)}</div>`; first = false; afterCue = false; continue; }
+    first = false;
+    const m = t.match(/^([А-ЯЁA-Z][А-ЯЁA-Z0-9 .\-']{0,28}(?: ?\([^)]{1,12}\))?)\s*:\s*(.+)$/);  // «НИНА: Сколько ещё?»
+    if (m && m[1].trim().split(" ").length <= 3) {
+      const c = a0 + m[1].length, d = a0 + t.indexOf(m[2], m[1].length);
+      out += `<div class="ln cue">${markedSlice(text, spans, a0, c)}</div>`;
+      let dd = d, rest = m[2];
+      const par = rest.match(/^\([^)]*\)\s*/);
+      if (par) { out += `<div class="ln par">${markedSlice(text, spans, dd, dd + par[0].trimEnd().length)}</div>`; dd += par[0].length; }
+      out += `<div class="ln dia">${markedSlice(text, spans, dd, b0)}</div>`; afterCue = false; continue;
+    }
+    if (TR_RE.test(t)) { out += `<div class="ln tr">${markedSlice(text, spans, a0, b0)}</div>`; afterCue = false; continue; }
+    if (CUE_RE.test(t) && /[А-ЯЁA-Z]{2}/.test(t)) { out += `<div class="ln cue">${markedSlice(text, spans, a0, b0)}</div>`; afterCue = true; continue; }
+    if (afterCue && /^\(.*\)$/.test(t)) { out += `<div class="ln par">${markedSlice(text, spans, a0, b0)}</div>`; continue; }
+    if (afterCue) { out += `<div class="ln dia">${markedSlice(text, spans, a0, b0)}</div>`; afterCue = false; continue; }
+    out += `<div class="ln">${markedSlice(text, spans, a0, b0)}</div>`;
+  }
+  return out;
+}
+function drawScene() {
+  const d = S.scene, i = S.scenes.findIndex(s => s.id === d.id);
+  const prev = i > 0 ? S.scenes[i - 1].id : d.prev, next = i >= 0 && i < S.scenes.length - 1 ? S.scenes[i + 1].id : d.next;
+  S.prev = prev; S.next = next;
+  const spans = d.tags.filter(t => t.span).map(t => [t.span[0], t.span[1], t]).sort((x, y) => x[0] - y[0] || y[1] - x[1]);
+  const m1 = d.models.A || "модель 1", m2 = d.models.B || "модель 2";
+  $("mid").innerHTML = `<div class="sh"><h1>Сцена ${esc(d.n)}</h1><span class="meta">${esc(d.project)}, ${esc(d.series)} · ${d.pos} из ${d.total}</span><span class="grow"></span>`
+    + `<button class="round" id="pv" aria-label="Предыдущая сцена (K)" ${prev ? "" : "disabled"}>‹</button><button class="round" id="nx" aria-label="Следующая сцена (J)" ${next ? "" : "disabled"}>›</button></div>`
+    + `<div class="meta">${esc([d.ie, d.place].filter(Boolean).join(". "))}${d.time ? " · " + esc(d.time) : ""}${d.dur ? " · " + esc(d.dur) : ""}</div>`
+    + (d.cast.length ? `<div class="meta">Говорят: ${esc(d.cast.join(", "))}${d.seen.length ? " · упоминаются: " + esc(d.seen.join(", ")) : ""}</div>` : "")
+    + `<div class="legend"><span><mark class="both" style="background:rgba(237,237,238,.15);color:#ededee">текст</mark> нашли обе</span>`
+    + `<span><span style="border-bottom:2px solid var(--m1)">текст</span> только ${esc(m1)}</span><span><span style="border-bottom:2px solid var(--m2)">текст</span> только ${esc(m2)}</span>`
+    + `<span><span style="border-bottom:2px solid var(--ok)">текст</span> добавил человек</span><span><s style="text-decoration-color:var(--bad)">текст</s> отброшено</span></div>`
+    + (S.queue ? `<div class="queue">Спорные метки: ${S.qi + 1} из ${S.queue.length} — модели разошлись, реши ты. <span class="kbd">Y</span> верно · <span class="kbd">N</span> нет · <span class="kbd">S</span> пропустить · <button class="pill" id="qx" style="height:28px">Выйти</button></div>` : "")
+    + `<div class="text script" id="txt">${scriptHtml(d.text, spans)}</div><div class="meta" style="margin-top:10px">Выдели слова в тексте — появится «+ Метка». Клавиши: <span class="kbd">J</span>/<span class="kbd">K</span> — сцены.</div>`;
+  $("pv").onclick = () => prev && openScene(prev); $("nx").onclick = () => next && openScene(next);
+  if ($("qx")) $("qx").onclick = () => { S.queue = null; drawScene(); };
+  $("castList").innerHTML = [...new Set([...d.cast, ...d.seen])].map(c => `<option value="${esc(c)}">`).join("");
+  if (S.rmode === "scene") drawTags();
+  else if (S.rmode === "track" && S.track) drawTrack();
+  if (S.focus) { const m = $("txt").querySelector(`mark[data-t="${S.focus}"]`); if (m) { m.scrollIntoView({ block: "center", behavior: "smooth" }); m.classList.add("flash"); } }
+}
+function drawTags() {
+  const d = S.scene, m1 = d.models.A || "модель 1", m2 = d.models.B || "модель 2";
+  const live = d.tags.filter(t => !t.bad), both = live.filter(t => t.a && t.b).length, one = live.filter(t => t.check).length, hum = live.filter(t => t.by_human).length;
+  const ed = t => `<button data-edit="${t.id}">Изменить</button><button class="del" data-del="${t.id}">Удалить</button>`;
+  const rows = d.tags.map(t => {
+    const dec = t.bad ? `<div class="dec bad">отброшено</div><div class="acts"><button data-act="restore" data-t="${t.id}">Вернуть</button><button class="del" data-del="${t.id}">Удалить</button></div>`
+      : t.check ? `<div class="dec">${t.span ? "спорная: нашла одна модель" : "спорная: нашла одна модель, цитаты в тексте нет"}</div><div class="acts"><button data-act="ok" data-t="${t.id}">Верно</button><button data-act="bad" data-t="${t.id}">Нет</button>${ed(t)}</div>`
+      : (t.st === "human" || t.st === "added") ? `<div class="dec ok">${t.by_human ? "добавил человек" : "подтвердил человек"}</div><div class="acts">${ed(t)}</div>`
+      : `<div class="dec ok">совпало${t.span ? ", цитата есть" : ""}</div><div class="acts"><button data-act="bad" data-t="${t.id}">Нет</button>${ed(t)}</div>`;
+    const on = S.focus === t.id ? " row-on" : "";
+    const mk = v => v === true ? "✓" : v === false ? "—" : "·";
+    return `<div class="${on}"><div class="cat">${esc(t.cat_name)}</div><button class="go${t.bad ? " bad" : ""}" data-go="${t.id}" title="Показать в тексте">${esc(t.val)}</button>`
+      + (t.owner ? `<div class="own">чей: ${esc(t.owner)}</div>` : "")
+      + (t.quote ? `<button class="q" data-go="${t.id}">«${esc(t.quote)}»</button>` : "")
+      + (!t.bad ? `<button class="trk" data-track="${t.id}" title="Где ещё этот предмет — континьюити">${t.scenes > 1 ? "в " + t.scenes + " сценах →" : "только здесь →"}</button>` : "") + `</div>`
+      + `<div class="c${on} ${t.a ? "yes1" : "no"}">${mk(t.a)}</div><div class="c${on} ${t.b ? "yes2" : "no"}">${mk(t.b)}</div><div class="${on}">${dec}</div>`;
+  }).join("");
+  $("right").innerHTML = `<div class="sum"><b>Обе модели нашли ${both} · спорных ${one} · отброшено ${d.tags.length - live.length}${hum ? " · добавил человек " + hum : ""}</b>`
+    + `<span>Нажми на метку — покажу цитату в тексте. «в N сценах» — где ещё этот предмет. Дай предмету точное название и чей он («пистолет Стёпы») — модель будет называть его так же дальше.</span></div>`
+    + (d.tags.length ? `<div class="tbl"><div class="h">Метка</div><div class="h c yes1" title="${esc(m1)}">М1</div><div class="h c yes2" title="${esc(m2)}">М2</div><div class="h">Решение</div>${rows}</div>`
+       : '<div class="note">Разметки у этой сцены нет. Выдели текст — добавь метку сам, или «разметка» в чате.</div>')
+    + `<div class="meta" style="margin-top:8px">М1 — ${esc(m1)}, М2 — ${esc(m2)}</div>`
+    + `<div class="lab" style="margin-top:18px">Весь проект</div><div class="bulk"><button class="pill" data-bulk="accept_agreed">Принять все совпавшие</button>`
+    + `<select class="pill" id="bulkCat" aria-label="Графа"><option value="">все графы</option>${S.cats.map(c => `<option value="${c.key}">${esc(c.name)}</option>`).join("")}</select>`
+    + `<button class="pill" data-bulk="accept_check">Принять все спорные</button><button class="pill" data-bulk="reject_check">Отклонить все спорные</button></div>`;
+}
+function setR(mode) {
+  S.rmode = mode;
+  $("rtabs").querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.r === mode); if (b.dataset.r === "track") b.hidden = !S.track; });
+  if (mode === "scene") { if (S.scene) drawTags(); }
+  else if (mode === "items") loadItems();
+  else if (mode === "track") drawTrack();
+}
+async function openTrack(sceneId, tag) {
+  try { S.track = await api(`api/work/track?id=${sceneId}&tag=${tag}`); } catch (e) { toast(e.message); return; }
+  setR("track");
+}
+function drawTrack() {
+  const t = S.track; if (!t) return;
+  const cur = S.scene ? t.scenes.findIndex(x => x.id === S.scene.id) : -1;
+  const pv = cur > 0 ? t.scenes[cur - 1] : null, nx = cur >= 0 ? t.scenes[cur + 1] : t.scenes[0];
+  $("right").innerHTML = `<div class="trk-h"><b>${esc(t.val)}</b><span class="meta">${esc(t.cat_name)}${t.owner ? " · чей: " + esc(t.owner) : ""}</span></div>`
+    + `<div class="meta">Континьюити по проекту «${esc(t.project)}»: ${t.scenes.length} ${t.scenes.length === 1 ? "сцена" : "сцен"}, все серии по порядку.</div>`
+    + `<div class="bulk"><button class="pill" id="tpv" ${pv ? "" : "disabled"}>‹ Предыдущая с ним</button><button class="pill" id="tnx" ${nx ? "" : "disabled"}>Следующая с ним ›</button></div>`
+    + `<div class="trk-list">${t.scenes.map(x => `<button data-s="${x.id}" data-tag="${x.tag}" class="${S.scene && x.id === S.scene.id ? "cur" : ""}">`
+      + `<b>${esc(x.series)} · сцена ${esc(x.n)}</b>${x.check ? " (?)" : ""} <span class="meta">${esc(x.place)}${x.time ? ", " + esc(x.time) : ""}</span>`
+      + (x.quote ? `<span class="q">«${esc(x.quote)}»</span>` : "") + `</button>`).join("")}</div>`
+    + `<div class="meta" style="margin-top:12px">Название у предмета одно на весь проект — так его видно во всех сценах. Если где-то он назван иначе — «Изменить» и «То же название во всех сценах».</div>`;
+  if (pv) $("tpv").onclick = () => goScene(pv.id, pv.tag); if (nx) $("tnx").onclick = () => goScene(nx.id, nx.tag);
+}
+async function goScene(id, tag) {
+  const pj = S.track && S.scene && S.track.scenes.length;  // сцена из другой серии — переключить проект в списке
+  try { const d = await api("api/work/scene?id=" + id); if (d.doc_id !== S.doc && S.projects.find(p => p.id === d.doc_id)) { S.doc = d.doc_id; $("proj").value = S.doc; S.flt = "all"; S.q = ""; $("q").value = ""; await loadScenes(true); } } catch {}
+  openScene(id, tag);
+}
+async function act(tag, action, extra) {
+  OV.data = null;  // разделы проекта пересоберутся
+  if (extra && extra.everywhere) CACHE.clear(); else CACHE.delete(S.scene.id);
+  try { await api("api/work/tag", Object.assign({ scene: S.scene.id, tag, action }, extra || {})); } catch (e) { toast(e.message); return; }
+  await refreshProj();
+  if (S.queue && (action === "ok" || action === "bad")) { S.qi++; return nextQueued(); }
+  if (S.track && S.rmode === "track") { const t0 = S.track.scenes.find(x => x.id === S.scene.id); if (action !== "delete" && t0) openTrack(S.scene.id, t0.tag); }
+  await openScene(S.scene.id, action === "delete" ? null : tag);
+}
+async function refreshProj() { try { const j = await api("api/work/projects"); S.projects = j.projects; } catch {} const p = proj(); $("projMeta").textContent = `${p.scenes} сцен · размечено ${p.tagged} · спорных ${p.check}`; }
+async function nextQueued() {
+  if (!S.queue || S.qi >= S.queue.length) { S.queue = null; toast("Спорных больше нет"); await loadScenes(true); if (S.scene) openScene(S.scene.id); return; }
+  const it = S.queue[S.qi];
+  await openScene(it.scene, it.tag);
+}
+
+// --- события ---
+$("list").addEventListener("click", e => { const b = e.target.closest(".sc"); if (b) openScene(b.dataset.s); });
+$("flt").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) { S.flt = b.dataset.f; loadScenes(); } });
+$("proj").addEventListener("change", () => { S.doc = $("proj").value; localStorage.setItem("tib.work.doc", S.doc); S.queue = null; loadScenes(); if (S.rmode === "items") loadItems(); });
+let qt; $("q").addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => { S.q = $("q").value.trim(); loadScenes(); }, 350); });
+$("rtabs").addEventListener("click", e => { const b = e.target.closest("button[data-r]"); if (b) setR(b.dataset.r); });
+$("right").addEventListener("click", async e => {
+  const g = e.target.closest("[data-go]");
+  if (g) { const t = S.scene.tags.find(x => x.id === +g.dataset.go); S.focus = +g.dataset.go; drawScene(); if (t && !t.span) toast("Этой цитаты в тексте сцены нет дословно"); return; }
+  const tr = e.target.closest("button[data-track]"); if (tr) { openTrack(S.scene.id, +tr.dataset.track); return; }
+  const ts = e.target.closest(".trk-list button[data-s], .ilist button[data-s]"); if (ts) { goScene(ts.dataset.s, +ts.dataset.tag || null); return; }
+  const it = e.target.closest("button[data-item]"); if (it) { openTrack(it.dataset.item, +it.dataset.tag); return; }
+  const kc = e.target.closest("#kinds .chip"); if (kc) { S.kind = kc.dataset.k; loadItems(); return; }
+  const ed = e.target.closest("button[data-edit]"); if (ed) { showEdit(S.scene.tags.find(x => x.id === +ed.dataset.edit)); return; }
+  const dl = e.target.closest("button[data-del]");
+  if (dl) { const t = S.scene.tags.find(x => x.id === +dl.dataset.del); if (confirm(`Удалить метку «${t.val}» из этой сцены?`)) act(t.id, "delete"); return; }
+  const a = e.target.closest("button[data-act]"); if (a) { act(+a.dataset.t, a.dataset.act); return; }
+  const b = e.target.closest("button[data-bulk]");
+  if (b) {
+    const cat = $("bulkCat").value, nm = cat ? S.cats.find(c => c.key === cat).name : "все графы";
+    if (!confirm(`${b.textContent} — ${nm}, весь «${proj().project}, ${proj().series}»?`)) return;
+    try { const j = await api("api/work/bulk", { doc: S.doc, action: b.dataset.bulk, cat }); toast(`Готово: ${j.n} меток`); CACHE.clear(); await refreshProj(); await loadScenes(true); openScene(S.scene.id); }
+    catch (err) { toast(err.message); }
+  }
+});
+$("mid").addEventListener("click", e => { const m = e.target.closest("mark[data-t]"); if (m) { S.focus = +m.dataset.t; if (S.rmode !== "scene") setR("scene"); drawScene(); } });
+// своя метка: выделил текст сцены → «+ Метка»
+document.addEventListener("mouseup", () => setTimeout(showAdd, 10));
+document.addEventListener("touchend", () => setTimeout(showAdd, 300));
+function showAdd() {
+  const old = document.querySelector(".addbtn"); if (old) old.remove();
+  const sel = window.getSelection(), txt = $("txt");
+  if (!txt || !sel || sel.isCollapsed) return;
+  const r = sel.getRangeAt(0); if (!txt.contains(r.commonAncestorContainer)) return;
+  const words = sel.toString().replace(/\s+/g, " ").trim(); if (words.length < 2 || words.length > 200) return;
+  const box = r.getBoundingClientRect(), tb = txt.getBoundingClientRect();
+  const b = document.createElement("button"); b.className = "addbtn"; b.textContent = "+ Метка";
+  b.style.left = Math.max(0, box.left - tb.left) + "px"; b.style.top = (box.bottom - tb.top + 6) + "px";
+  b.onmousedown = ev => ev.preventDefault();
+  b.onclick = () => { openDlg(null, words); b.remove(); };
+  txt.appendChild(b);
+}
+function openDlg(tag, words) {
+  S.edit = tag; S.sel = words || null;
+  $("addTitle").textContent = tag ? "Изменить метку" : "Новая метка"; $("addGo").textContent = tag ? "Сохранить" : "Добавить";
+  $("addQuoteL").style.display = tag ? "none" : ""; $("addEvL").style.display = tag && tag.scenes > 1 ? "" : "none"; $("addEv").checked = false;
+  if (tag) { $("addCat").value = tag.cat; $("addVal").value = tag.val; $("addOwner").value = tag.owner || ""; $("addEvL").lastChild.textContent = ` То же название во всех ${tag.scenes} сценах проекта, где стоит «${tag.val}»`; }
+  else { $("addQuote").value = words; $("addVal").value = words.split(" ").slice(0, 4).join(" "); $("addOwner").value = ""; }
+  $("addDlg").classList.add("open"); $("addVal").focus(); $("addVal").select();
+}
+function showEdit(t) { if (t) openDlg(t); }
+$("addX").onclick = () => $("addDlg").classList.remove("open");
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = { cat: $("addCat").value, val: $("addVal").value, owner: $("addOwner").value };
+  if (S.edit) { $("addDlg").classList.remove("open"); await act(S.edit.id, "edit", Object.assign(body, { everywhere: $("addEv").checked })); toast("Сохранил"); return; }
+  try { const j = await api("api/work/add", Object.assign(body, { scene: S.scene.id, quote: S.sel })); $("addDlg").classList.remove("open"); toast("Метка добавлена"); CACHE.delete(S.scene.id); OV.data = null; await openScene(S.scene.id, j.id); }
+  catch (err) { toast(err.message); }
+});
+// очередь проверки
+$("queueBtn").onclick = async () => {
+  setR("scene");
+  try { const j = await api("api/work/queue?doc=" + S.doc); if (!j.queue.length) { toast("Спорных меток нет — всё решено"); return; } S.queue = j.queue; S.qi = 0; nextQueued(); }
+  catch (e) { toast(e.message); }
+};
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, select, textarea") || document.querySelector(".dlg.open") || !S.scene) return;
+  const k = e.key.toLowerCase();
+  if (k === "j" || k === "о") { if (S.next) openScene(S.next); }
+  else if (k === "k" || k === "л") { if (S.prev) openScene(S.prev); }
+  else if (k === "y" || k === "н" || k === "n" || k === "т") {
+    const t = S.scene.tags.find(t => t.id === S.focus && t.check) || S.scene.tags.find(t => t.check);
+    if (t) act(t.id, k === "y" || k === "н" ? "ok" : "bad");
+  } else if ((k === "s" || k === "ы") && S.queue) { S.qi++; nextQueued(); }
+  else if (k === "escape") { document.querySelectorAll(".dlg").forEach(d => d.classList.remove("open")); }
+});
+// по предметам — справа, над метками
+async function loadItems() {
+  $("right").innerHTML = `<div class="chips" id="kinds">${S.cats.map(c => `<button class="chip${S.kind === c.key ? " on" : ""}" data-k="${c.key}">${esc(c.name)}</button>`).join("")}`
+    + `<button class="chip${S.kind === "people" ? " on" : ""}" data-k="people">Персонажи</button></div><div class="ilist" id="items"><div class="note">Собираю…</div></div>`;
+  try {
+    const j = await api(`api/work/items?doc=${S.doc}&kind=${S.kind === "people" ? "people" : "cat"}&cat=${S.kind}`);
+    if (S.rmode !== "items") return;
+    $("items").innerHTML = j.items.map(it => `<div class="item"><div class="t">`
+      + (it.scenes[0] && it.scenes[0].tag ? `<button class="go" data-item="${it.scenes[0].id}" data-tag="${it.scenes[0].tag}" title="Континьюити">${esc(it.name)}</button>` : `<b>${esc(it.name)}</b>`)
+      + `${it.owner ? `<span class="own">чей: ${esc(it.owner)}</span>` : ""}<span>${it.scenes.length} сц.</span></div><div class="s">`
+      + it.scenes.map(s => `<button data-s="${s.id}" data-tag="${s.tag || ""}" class="${s.check ? "chk" : ""}" title="${esc(s.note)}">${esc(s.n)}${s.check ? " (?)" : ""}</button>`).join("") + `</div></div>`).join("")
+      || '<div class="note">В этой графе пока пусто.</div>';
+  } catch (e) { $("items").innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+// лист цеху
+$("sheetBtn").onclick = () => { $("sheetProj").value = S.doc; $("sheetDlg").classList.add("open"); };
+$("sheetX").onclick = () => $("sheetDlg").classList.remove("open");
+$("sheetDlg").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-fmt]"); if (!b) return;
+  try {
+    const j = await api(`api/work/export?doc=${$("sheetProj").value}&cat=${$("sheetCat").value}&fmt=${b.dataset.fmt}`);
+    const bin = Uint8Array.from(atob(j.b64), c => c.charCodeAt(0));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bin])); a.download = j.name; document.body.appendChild(a); a.click(); a.remove();
+    toast("Скачал: " + j.name);
+  } catch (err) { toast(err.message); }
+});
+boot();
+
+// ---------- спросить Тиберия прямо здесь: тот же разговор, что в чате ----------
+const ASK = { after: 0, polling: false, ctx: true, typing: null };
+function askEsc(t) { return esc(String(t || "").replace(/<tool_call>[\s\S]*?(<\/tool_call>|$)/g, "").replace(/▍$/, "").trim()); }
+function askKb(kb, mid) { return kb && kb.length ? `<div class="kb">${kb.flat().map(b => `<button data-cb="${esc(b[1] ?? b.data ?? "")}" data-mid="${mid}">${esc((b[0] ?? b.text ?? "").replace(/^\p{Extended_Pictographic}️?\s*/u, ""))}</button>`).join("")}</div>` : ""; }
+function askBubble(ev) {
+  const t = String(ev.text || "");
+  if (!(ev.kb && ev.kb.length) && t.length < 160 && !t.includes("\n") && /^(?:🧠\s*)?(💭|🌐|🎬|🧠|✍️|🎨|⏳|🔎|📚)\s*.+…$/u.test(t))
+    return { cls: "st", html: esc(t.replace(/^(?:🧠\s*)?\S+\s*/u, "")) };
+  return { cls: "bot", html: askEsc(t) + askKb(ev.kb, ev.mid ?? ev.id) };
+}
+function askAdd(cls, html, id) {
+  const log = $("askLog"); let el = id != null && document.getElementById("am" + id);
+  if (!el) { el = document.createElement("div"); if (id != null) el.id = "am" + id; log.appendChild(el); }
+  el.className = "am " + cls; el.innerHTML = html; log.scrollTop = log.scrollHeight; return el;
+}
+function askTyping(on) {
+  if (on && !ASK.typing) ASK.typing = askAdd("st", "Думаю…");
+  if (!on && ASK.typing) { ASK.typing.remove(); ASK.typing = null; }
+}
+async function askPoll() {
+  if (ASK.polling) return; ASK.polling = true;
+  let idle = 0;
+  while (idle < 6) {  // после ответа ещё ~2 минуты слушаю: бот дописывает и присылает файлы
+    try {
+      const j = await api("api/events?after=" + ASK.after);
+      if (!j.events.length) idle++;
+      for (const ev of j.events) {
+        ASK.after = Math.max(ASK.after, ev.id);
+        if (ev.type === "typing") { askTyping(true); continue; }
+        if (ev.type === "msg") { askTyping(false); const b = askBubble(ev); askAdd(b.cls, b.html, ev.id); idle = 0; }
+        else if (ev.type === "edit") { const b = askBubble(ev); if (document.getElementById("am" + ev.mid)) askAdd(b.cls, b.html, ev.mid); idle = 0; }
+        else if (ev.type === "delete") { const el = document.getElementById("am" + ev.mid); if (el) el.remove(); }
+        else if (ev.type === "file" || ev.type === "photo") { askTyping(false); askAdd("bot", `<a href="api/img/${esc(ev.img)}?t=${encodeURIComponent(token)}" target="_blank">${esc(ev.caption || "Файл")} — открыть</a>`, ev.id); idle = 0; }
+      }
+    } catch (e) { idle += 2; await new Promise(r => setTimeout(r, 1500)); }
+  }
+  askTyping(false); ASK.polling = false;
+}
+async function askSend(text) {
+  text = text.trim(); if (!text) return;
+  askAdd("me", esc(text));
+  askTyping(true);
+  try {
+    const j = await api("api/send", { text, scene: ASK.ctx && S.scene ? S.scene.id : "" });
+    if (!ASK.after || ASK.after < j.mid) ASK.after = j.mid;
+    askPoll();
+  } catch (e) { askTyping(false); askAdd("st", "Не отправилось: " + esc(e.message)); }
+}
+$("askForm").addEventListener("submit", e => { e.preventDefault(); const t = $("askInp").value; $("askInp").value = ""; askGrow(); askSend(t); });
+$("askInp").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("askForm").requestSubmit(); } e.stopPropagation(); });
+function askGrow() { const t = $("askInp"); t.style.height = "auto"; t.style.height = Math.min(140, t.scrollHeight) + "px"; }
+$("askInp").addEventListener("input", askGrow);
+$("askCtx").addEventListener("click", () => { ASK.ctx = !ASK.ctx; $("askCtx").classList.toggle("on", ASK.ctx); });
+$("askLog").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-cb]"); if (!b) return;
+  const cb = b.dataset.cb;
+  if (/^scn:/.test(cb)) { openScene(cb.slice(4)); return; }
+  if (/^work:/.test(cb)) { const w = cb.slice(5); if (w) { $("q").value = w; $("q").dispatchEvent(new Event("input")); } return; }
+  b.disabled = true; askTyping(true);
+  try { await api("api/button", { data: cb, mid: +b.dataset.mid }); askPoll(); } catch (err) { askTyping(false); toast("Не отправилось: " + err.message); }
+});
+
+// ---------- разделы проекта (как в «Анастатике»): персонажи, предметы, локации, таймлайн, карта связей ----------
+const OV = { data: null, doc: null, view: "script", cat: null, open: {} };
+const chip = (s, cls) => `<button data-s="${s.id}"${s.tag ? ` data-tag="${s.tag}"` : ""} class="${cls || ""}" title="${esc(s.quote || s.how || s.head || "")}">${esc(s.n)}</button>`;
+async function overview() {
+  if (OV.data && OV.doc === S.doc) return OV.data;
+  $("v-other").innerHTML = '<div class="note">Собираю проект…</div>';
+  OV.data = await api("api/work/overview?doc=" + S.doc); OV.doc = S.doc;
+  return OV.data;
+}
+async function setView(v) {
+  OV.view = v;
+  $("side").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  const scr = v === "script";
+  $("checkView").hidden = !scr; $("v-other").hidden = scr;
+  for (const id of ["q", "queueBtn"]) { const e = $(id); if (e) (e.closest("label") || e).style.display = scr ? "" : "none"; }
+  history.replaceState(null, "", "#view=" + v);
+  if (scr) return;
+  let d; try { d = await overview(); } catch (e) { $("v-other").innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  ({ chars: drawChars, items: drawItemsV, places: drawPlaces, days: drawDays, graph: drawGraph })[v](d);
+}
+function head(title, sub) { return `<h2>${esc(title)}</h2><div class="vsub">${sub}</div>`; }
+function drawChars(d) {
+  $("v-other").innerHTML = head("Персонажи", `${d.chars.length} персонажей в «${esc(d.project)}» (${d.series.length} сер.). Жирные номера — говорит в сцене, обычные — упоминается. Номер сцены открывает её.`)
+    + `<div class="cards">${d.chars.map(c => `<div class="card"><span class="badge">${c.speak ? "говорит в " + c.speak : "только упоминается"}</span>`
+      + `<h3>${esc(c.name)}</h3><div class="sub">сцен: ${c.scenes.length} · первая ${esc(c.scenes[0].n)} · последняя ${esc(c.scenes[c.scenes.length - 1].n)}</div>`
+      + (c.owns.length ? `<div class="own">чьё: ${esc(c.owns.join(", "))}</div>` : "")
+      + `<div class="sch">${c.scenes.map(s => chip(s, s.how === "говорит" ? "sp" : "")).join("")}</div></div>`).join("")}</div>`;
+}
+function drawItemsV(d) {
+  if (!d.cats.length) { $("v-other").innerHTML = head("Предметы", "Разметки пока нет. Скажи Тиберию в чате «разметка» — модели пройдут сценарий."); return; }
+  if (!OV.cat || !d.cats.find(c => c.key === OV.cat)) OV.cat = d.cats[0].key;
+  const c = d.cats.find(c => c.key === OV.cat), thru = c.items.filter(i => i.scenes.length > 1), one = c.items.filter(i => i.scenes.length === 1);
+  $("v-other").innerHTML = head("Предметы", `Сквозные — то, что переходит из сцены в сцену: у них по порядку цитаты из каждой сцены, это и есть континьюити. Дай предмету точное имя и «чей» в «Сценарии» → «Изменить» — так он соберётся в одну карточку.`)
+    + `<div class="chips" id="ocats">${d.cats.map(x => `<button class="chip${x.key === OV.cat ? " on" : ""}" data-c="${x.key}">${esc(x.name)} <small>${x.items.length}</small></button>`).join("")}</div>`
+    + (thru.length ? `<div class="sect">Сквозные · ${thru.length}</div><div class="cards">${thru.map(i => {
+        const k = c.key + "|" + i.name, open = OV.open[k], sc = open ? i.scenes : i.scenes.slice(0, 4);
+        return `<div class="card"><span class="badge">в ${i.scenes.length} сценах</span><h3>${esc(i.name)}</h3>${i.owner ? `<div class="own">чей: ${esc(i.owner)}</div>` : ""}`
+          + `<div class="cont">${sc.map(s => `<button data-s="${s.id}" data-tag="${s.tag}"><b>${esc(s.n)}</b>${esc(s.quote ? "«" + s.quote + "»" : "")}${s.check ? " (спорная)" : ""}</button>`).join("")}</div>`
+          + (i.scenes.length > 4 ? `<button class="more" data-more="${esc(k)}">${open ? "свернуть" : "все " + i.scenes.length + " сцен"}</button>` : "") + `</div>`; }).join("")}</div>` : "")
+    + (one.length ? `<div class="sect">В одной сцене · ${one.length}</div><div class="single">${one.map(i => `<button data-s="${i.scenes[0].id}" data-tag="${i.scenes[0].tag}" title="${esc(i.scenes[0].quote)}">${esc(i.name)}<small>${esc(i.scenes[0].n)}</small></button>`).join("")}</div>` : "");
+}
+function drawPlaces(d) {
+  $("v-other").innerHTML = head("Локации", `${d.places.length} мест. Сколько сцен в каждом и в какое время суток — для планирования съёмочных дней.`)
+    + `<div class="cards">${d.places.map(p => `<div class="card"><span class="badge">${esc(p.ie || "—")}</span><h3>${esc(p.name)}</h3>`
+      + `<div class="sub">сцен: ${p.scenes.length} · ${Object.entries(p.times).map(([t, n]) => esc(t) + " " + n).join(", ")}</div>`
+      + `<div class="sch">${p.scenes.map(s => chip(s)).join("")}</div></div>`).join("")}</div>`;
+}
+function drawDays(d) {
+  $("v-other").innerHTML = head("Таймлайн", "Дни истории по шапкам сцен («День 19», «Ночь 2»). Сцены без номера дня — внизу.")
+    + d.days.map(g => `<div class="day"><b>${g.day == null ? "без дня" : "День " + g.day}</b><div class="sl">${g.scenes.map(s =>
+      `<button data-s="${s.id}"><b>${esc(s.n)}</b>${esc(s.head)}${s.time ? " · " + esc(s.time) : ""}</button>`).join("")}</div></div>`).join("");
+}
+function drawGraph(d) {
+  const N = d.graph.nodes, E = d.graph.edges;
+  if (N.length < 2) { $("v-other").innerHTML = head("Карта связей", "Мало персонажей для карты."); return; }
+  const W = 1000, H = N.length < 8 ? 420 : 720, cx = W / 2, cy = H / 2, max = Math.max(...N.map(n => n.n)), mw = Math.max(...E.map(e => e.w), 1);
+  // раскладка «пружинами»: связанные тянутся друг к другу, все отталкиваются; главные — к центру
+  const pos = {}, vel = {}, R = n => 6 + 16 * Math.sqrt(n.n / max);
+  N.forEach((n, i) => { const a = i * 2.39996, r = 40 + 18 * Math.sqrt(i) * 6; pos[n.id] = [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.7]; vel[n.id] = [0, 0]; });
+  const L = Math.min(260, 900 / Math.sqrt(N.length));
+  for (let it = 0; it < 300; it++) {
+    const t = 1 - it / 300;
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
+      const a = pos[N[i].id], b = pos[N[j].id]; let dx = a[0] - b[0], dy = a[1] - b[1]; const d2 = Math.max(dx * dx + dy * dy, 100), f = L * L / d2 * 0.6;
+      dx *= f / Math.sqrt(d2); dy *= f / Math.sqrt(d2); vel[N[i].id][0] += dx; vel[N[i].id][1] += dy; vel[N[j].id][0] -= dx; vel[N[j].id][1] -= dy; }
+    for (const e of E) { const a = pos[e.a], b = pos[e.b]; const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, f = (d - L) / d * 0.08 * (0.5 + e.w / mw);
+      vel[e.a][0] += dx * f; vel[e.a][1] += dy * f; vel[e.b][0] -= dx * f; vel[e.b][1] -= dy * f; }
+    for (const n of N) { const p = pos[n.id], v = vel[n.id]; v[0] += (cx - p[0]) * 0.01 * (0.3 + n.n / max); v[1] += (cy - p[1]) * 0.012 * (0.3 + n.n / max);
+      p[0] = Math.min(W - 60, Math.max(60, p[0] + v[0] * t)); p[1] = Math.min(H - 50, Math.max(40, p[1] + v[1] * t)); v[0] *= 0.5; v[1] *= 0.5; }
+  }
+  $("v-other").innerHTML = head("Карта связей", "Кто с кем бывает в одних сценах. Толщина линии — сколько общих сцен, размер круга — сколько сцен у персонажа. Наведи или нажми на персонажа — подсвечу его связи.")
+    + `<svg class="graph" id="graph" viewBox="0 0 ${W} ${H}">${E.map(e => `<line data-a="${esc(e.a)}" data-b="${esc(e.b)}" x1="${pos[e.a][0]}" y1="${pos[e.a][1]}" x2="${pos[e.b][0]}" y2="${pos[e.b][1]}" stroke-width="${(0.6 + 5 * e.w / mw).toFixed(1)}"><title>${esc(e.a)} — ${esc(e.b)}: ${e.w} общих сцен</title></line>`).join("")}`
+    + N.map((n, i) => `<g class="n" data-id="${esc(n.id)}" transform="translate(${pos[n.id][0]},${pos[n.id][1]})"><circle r="${R(n).toFixed(1)}" fill="${i < 6 ? "var(--m1)" : i < 18 ? "var(--m2)" : "var(--faint)"}" stroke="var(--bg)" stroke-width="2"><title>${esc(n.name)}: ${n.n} сцен</title></circle><text y="${(R(n) + 15).toFixed(0)}" text-anchor="middle">${esc(n.name)}</text></g>`).join("")
+    + `</svg>`;
+  const g = $("graph");
+  const hl = id => { g.classList.toggle("hl", !!id); g.querySelectorAll("line").forEach(l => l.classList.toggle("on", l.dataset.a === id || l.dataset.b === id));
+    const nb = new Set([id]); g.querySelectorAll("line.on").forEach(l => { nb.add(l.dataset.a); nb.add(l.dataset.b); });
+    g.querySelectorAll("g.n").forEach(x => x.classList.toggle("on", nb.has(x.dataset.id))); };
+  g.addEventListener("mouseover", e => { const n = e.target.closest("g.n"); if (n) hl(n.dataset.id); });
+  g.addEventListener("mouseleave", () => hl(OV.pin || null));
+  g.addEventListener("click", e => { const n = e.target.closest("g.n"); OV.pin = n && OV.pin !== n.dataset.id ? n.dataset.id : null; hl(OV.pin); });
+}
+$("side").addEventListener("click", e => { const b = e.target.closest("button[data-v]"); if (b) setView(b.dataset.v); });
+$("v-other").addEventListener("click", e => {
+  const c = e.target.closest("#ocats .chip"); if (c) { OV.cat = c.dataset.c; drawItemsV(OV.data); return; }
+  const m = e.target.closest("button[data-more]"); if (m) { OV.open[m.dataset.more] = !OV.open[m.dataset.more]; drawItemsV(OV.data); return; }
+  const s = e.target.closest("button[data-s]");
+  if (s) { setView("script"); goScene(s.dataset.s, +s.dataset.tag || null); }
+});
+$("proj").addEventListener("change", () => { if (OV.view !== "script") setView(OV.view); });
+{ const v = (location.hash.match(/view=(\w+)/) || [])[1]; if (v && v !== "script") setTimeout(() => setView(v), 600); }
+</script>
+</body>
+</html>
