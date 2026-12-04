@@ -1132,6 +1132,63 @@ def status(plan, p):
 
 
 # ---------------------------------------------------------------- вход
+ISSUES_URL = os.environ.get("TIBERIUS_ISSUES_URL", "https://github.com/obscurusinf-lab/tiberius-ai/issues/new")  # форма ошибок в открытом репо; пусто — только zip-отчёт
+ISSUES_CONTACT = "Telegram @zloy_karlik"  # кому писать без аккаунта GitHub
+
+
+# ---------- сообщить об ошибке: форма Issues в открытом репо, заполненная заранее (человек видит текст до отправки) ----------
+ISSUE_FORM_LIMIT = 7000  # длина ссылки: у GitHub предел около 8 тыс. знаков
+
+
+def report_scrub(text):
+    """из журнала для публичного отчёта: токены, пароли, адреса почты, имя пользователя в путях, названия документов"""
+    t = str(text or "")
+    t = re.sub(r"(?i)\b(basic|bearer)\s+[A-Za-z0-9+/=._-]{8,}", r"\1 ***", t)
+    t = re.sub(r"(?i)\b(\w*(?:token|password|passwd|secret|auth|owner_code|key)\w*)(\s*[:=]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"(?i)(пароль\w*)(\s*[:=—-]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b", "***", t)  # токен Telegram-бота
+    t = re.sub(r"\b(?:ghp|gho|ghs|github_pat|sk|hf)_[A-Za-z0-9_]{10,}", "***", t)
+    t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<почта>", t)
+    t = re.sub(r"(?i)([A-Z]:[\\/]+(?:Users|Пользователи)[\\/]+)[^\\/\s\"']+", r"\1…", t)
+    t = re.sub(r"(/(?:home|Users)/)[^/\s\"']+", r"\1…", t)
+    t = re.sub(r"[^\s\\/\"'«»()\[\]]+\.(?i:docx?|pdf|xlsx?|fdx|txt|md|rtf|odt|pptx?|csv)\b", lambda m: "<файл>." + m.group(0).rsplit(".", 1)[1].lower(), t)
+    return t
+
+
+def issue_url(base, title, what="", log_text="", version="", system=""):
+    """ссылка на форму «Ошибка» с заполненными полями; журнал обрезается с начала, чтобы влезть в предел ссылки"""
+    import urllib.parse as _up
+    if not base:
+        return ""
+    lines = report_scrub(log_text).splitlines()[-60:]
+    while True:
+        q = {"template": "bug.yml", "title": report_scrub(title)[:120], "what": report_scrub(what)[:1500],
+             "version": version, "system": report_scrub(system)[:300], "log": "\n".join(lines)}
+        url = base.rstrip("/") + "?" + _up.urlencode({k: v for k, v in q.items() if v})
+        if len(url) <= ISSUE_FORM_LIMIT or not lines:
+            return url
+        lines = lines[max(1, len(lines) // 5):]
+
+
+def code_ver():
+    """версия Tiberius, которую ставит этот установщик (CODE_VERSION из bot.py рядом)"""
+    try:
+        m = re.search(r'^CODE_VERSION = "([\d.]+)"', open(os.path.join(HERE, "..", "bot.py"), encoding="utf-8").read(), re.M)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def system_line(p):
+    """ОС, память, видеокарта — без имени компьютера и пользователя"""
+    try:
+        o = p.get("os") or {}
+        gp = ", ".join(f"{g.get('name', '?')} {g.get('vram_gb', '?')} ГБ" for g in (p.get("gpus") or [])) or "нет"
+        return f"{o.get('name', OS)} {o.get('release', '')} {o.get('arch', '')}, ОЗУ {p.get('ram_gb', '?')} ГБ, видеокарта: {gp}"
+    except Exception:
+        return OS
+
+
 def support_bundle(d, err=""):
     """zip с журналом установки и разведкой (без токенов и паролей) — на рабочий стол, чтобы клиент просто переслал файл"""
     try:

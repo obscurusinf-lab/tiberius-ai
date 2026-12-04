@@ -675,7 +675,10 @@ function finish(st) {
   S.installing = false; rail();
   const r = st.result;
   if (st.error) {
-    $("#fin").innerHTML = `<div class="warnbox" style="margin:0 0 18px"><b>Остановился:</b> ${esc(st.error)}<br>Исправь и запусти снова — уже скачанное повторно не качается. Журнал — install.log в папке установки.</div>`;
+    $("#fin").innerHTML = `<div class="warnbox" style="margin:0 0 18px"><b>Остановился:</b> ${esc(st.error)}<br>Исправь и запусти снова — уже скачанное повторно не качается. Журнал — install.log в папке установки.</div>` +
+      (st.issue ? `<div class="card" id="issuebox" style="margin-bottom:18px"><h2>Сообщить об ошибке</h2><div style="color:var(--muted)">Откроется форма на GitHub, уже заполненная: что случилось, версия, система и последние строки журнала. Пароли, токены, имя пользователя и названия ваших файлов из текста убраны. Перед отправкой вы увидите весь текст и сможете его поправить; без вашей кнопки ничего не уйдёт. Нужен аккаунт GitHub${st.issue_contact ? ` — без него напишите автору: ${esc(st.issue_contact)}` : ""}.</div>
+        <div class="row" style="margin-top:12px"><button class="btn main" id="issuego">Открыть форму</button></div></div>` : "");
+    if ($("#issuego")) $("#issuego").onclick = async () => { const r = await api("open_issue", {}); if (r.error) alertBox(r.error); else $("#issuego").textContent = "Форма открыта в браузере"; };
     dock(`<div class="sum">Установка не завершена</div><button class="btn" id="back">Назад к проекту</button>`); $("#back").onclick = () => go(2); return;
   }
   $("#ih").textContent = st.dry ? "Пробный прогон завершён" : "Готово";

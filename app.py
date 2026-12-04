@@ -324,7 +324,8 @@ def kb_rows(kb):
     """inline-клавиатура Telegram → [[{text, data}]]"""
     if not kb or "inline_keyboard" not in kb:
         return None
-    return [[{"text": b["text"], "data": b.get("callback_data", "")} for b in row] for row in kb["inline_keyboard"]]
+    return [[{"text": b["text"], "data": b.get("callback_data") or ("url:" + b["url"] if str(b.get("url", "")).startswith("https://") else "")}
+             for b in row] for row in kb["inline_keyboard"]]
 
 
 def uid_of(chat):

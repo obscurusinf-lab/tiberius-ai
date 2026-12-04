@@ -130,7 +130,7 @@ def do_install(o):
     if bad:
         return {"error": bad}
     with LOCK:
-        STATE.update(running=True, done=False, error=None, steps=[], log=[], progress=None, result={}, dry=bool(o.get("dry", False)))
+        STATE.update(running=True, done=False, error=None, steps=[], log=[], progress=None, result={}, dry=bool(o.get("dry", False)), issue="", issue_contact=I.ISSUES_CONTACT)
     try:
         a = args_ns(o)
         p = CACHE.get("probe") or I.probe(a)
@@ -159,6 +159,13 @@ def do_install(o):
             STATE["error"] = f"{e}"
         finally:
             if STATE["error"]:  # отчёт для поддержки — на рабочий стол, клиенту остаётся переслать файл
+                try:
+                    tail = open(os.path.join(a.dir, "install.log"), encoding="utf-8", errors="replace").read()[-20000:]
+                except OSError:
+                    tail = "\n".join(STATE.get("log", [])[-80:])
+                STATE["issue"] = I.issue_url(I.ISSUES_URL, "Установка: " + STATE["error"].splitlines()[0][:100],
+                                             "Установка остановилась с ошибкой:\n" + STATE["error"], tail,
+                                             I.code_ver(), I.system_line(p)) if I.ISSUES_URL else ""
                 rep = I.support_bundle(a.dir, STATE["error"])
                 if rep:
                     STATE["error"] += f"\n\nОтчёт для поддержки сохранён: {rep} — пришлите этот файл."
@@ -296,6 +303,16 @@ def do_adopt(o):
     return M.adopt(o.get("dir") or "")
 
 
+def do_open_issue(o):
+    """открыть в браузере форму ошибки — ту, что собрал сервер (чужая страница не подсунет свою ссылку)"""
+    url = STATE.get("issue") or ""
+    if not url.startswith(I.ISSUES_URL or "\0"):
+        return {"error": "нечего отправлять"}
+    import webbrowser
+    webbrowser.open(url)
+    return {"ok": True, "url": url}
+
+
 def do_open_app(o):
     return M.open_app(o.get("url") or "")
 
@@ -357,7 +374,7 @@ def do_tg(o):
 
 ROUTES = {"home": do_home, "code_status": do_code_status, "code_update": do_code_update, "upd_set": do_upd_set, "models_status": do_models_status,
           "models_update": do_models_update, "users": do_users, "add_user": do_add_user, "knocks": do_knocks, "knock_answer": do_knock_answer, "del_user": do_del_user, "qr": do_qr,
-          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install}
+          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "open_issue": do_open_issue, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install}
 
 
 class H(BaseHTTPRequestHandler):

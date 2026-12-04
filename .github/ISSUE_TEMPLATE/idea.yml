@@ -1,0 +1,11 @@
+name: Идея
+description: Чего не хватает, что сделать удобнее
+labels: ["идея"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что хотелось бы
+      description: Простыми словами — какая задача и как вы её сейчас решаете
+    validations:
+      required: true

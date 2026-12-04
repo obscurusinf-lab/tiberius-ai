@@ -1,0 +1,33 @@
+name: Ошибка
+description: Не ставится, падает, работает не так, как ожидали
+labels: ["ошибка"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что пишете! Если вы пришли по кнопке «Сообщить об ошибке» из Tiberius, поля уже заполнены — проверьте текст перед отправкой.
+        **Обращения здесь видят все.** Не вставляйте пароли, токены, тексты своих документов и сценариев.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что делали и что случилось
+      placeholder: "Например: на шаге «Установка» остановилось на скачивании модели, ошибка …"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия Tiberius
+      placeholder: "1.4.81"
+  - type: input
+    id: system
+    attributes:
+      label: Система
+      description: Windows/macOS/Linux, оперативная память, видеокарта
+      placeholder: "Windows 11, ОЗУ 32 ГБ, RTX 4070 12 ГБ"
+  - type: textarea
+    id: log
+    attributes:
+      label: Журнал
+      description: Последние строки install.log или bot.log (пароли и токены уберите)
+      render: text

@@ -661,6 +661,7 @@ function hideTyping() { $("typing").innerHTML = ""; $("chatView").classList.remo
 // ---------- действия ----------
 $("log").addEventListener("click", async e => {
   const b = e.target.closest("button[data-cb]");
+  if (b && /^url:https:\/\//.test(b.dataset.cb)) { window.open(b.dataset.cb.slice(4), "_blank", "noopener"); return; }
   if (b && b.dataset.cb === "fleet:map") { openFleet(); return; }
   if (b && b.dataset.cb === "room:open") { openRoom(); return; }
   if (b && /^scn:/.test(b.dataset.cb)) { openScene(b.dataset.cb.slice(4)); return; }

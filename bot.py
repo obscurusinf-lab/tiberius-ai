@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.81"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.82"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -48,6 +48,43 @@ def upd_warning():
 
 UPDATE_PUBKEY = "1d1cda16100c386582d04576ef39b4e52c25bdbeb682785e6c0cdbf0e97f2208"  # Ed25519: выпуск подписан ключом Петра
 SUPPORT_CONTACT = ENV.get("SUPPORT_CONTACT", "в поддержку")
+ISSUES_URL = ENV.get("ISSUES_URL", "https://github.com/obscurusinf-lab/tiberius-ai/issues/new")  # форма ошибок в открытом репо; пусто — кнопки нет (у заказчиков — SUPPORT_CONTACT)
+
+
+# ---------- сообщить об ошибке: форма Issues в открытом репо, заполненная заранее (человек видит текст до отправки) ----------
+ISSUE_FORM_LIMIT = 7000  # длина ссылки: у GitHub предел около 8 тыс. знаков
+
+
+def report_scrub(text):
+    """из журнала для публичного отчёта: токены, пароли, адреса почты, имя пользователя в путях, названия документов"""
+    t = str(text or "")
+    t = re.sub(r"(?i)\b(basic|bearer)\s+[A-Za-z0-9+/=._-]{8,}", r"\1 ***", t)
+    t = re.sub(r"(?i)\b(\w*(?:token|password|passwd|secret|auth|owner_code|key)\w*)(\s*[:=]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"(?i)(пароль\w*)(\s*[:=—-]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b", "***", t)  # токен Telegram-бота
+    t = re.sub(r"\b(?:ghp|gho|ghs|github_pat|sk|hf)_[A-Za-z0-9_]{10,}", "***", t)
+    t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<почта>", t)
+    t = re.sub(r"(?i)([A-Z]:[\\/]+(?:Users|Пользователи)[\\/]+)[^\\/\s\"']+", r"\1…", t)
+    t = re.sub(r"(/(?:home|Users)/)[^/\s\"']+", r"\1…", t)
+    t = re.sub(r"[^\s\\/\"'«»()\[\]]+\.(?i:docx?|pdf|xlsx?|fdx|txt|md|rtf|odt|pptx?|csv)\b", lambda m: "<файл>." + m.group(0).rsplit(".", 1)[1].lower(), t)
+    return t
+
+
+def issue_url(base, title, what="", log_text="", version="", system=""):
+    """ссылка на форму «Ошибка» с заполненными полями; журнал обрезается с начала, чтобы влезть в предел ссылки"""
+    import urllib.parse as _up
+    if not base:
+        return ""
+    lines = report_scrub(log_text).splitlines()[-60:]
+    while True:
+        q = {"template": "bug.yml", "title": report_scrub(title)[:120], "what": report_scrub(what)[:1500],
+             "version": version, "system": report_scrub(system)[:300], "log": "\n".join(lines)}
+        url = base.rstrip("/") + "?" + _up.urlencode({k: v for k, v in q.items() if v})
+        if len(url) <= ISSUE_FORM_LIMIT or not lines:
+            return url
+        lines = lines[max(1, len(lines) // 5):]
+
+
 OLLAMA = ENV.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAIN_CTX = int(ENV.get("MAIN_CTX", "12288"))  # окно основной модели в чате и фоне. Шар — TALK_CTX 4096: с голосом в видеокарте Gemma на 8–12 тыс. отвечает 5 с до первого слова вместо 1,5
 # список по убыванию предпочтения: берётся первая установленная (новая подхватится сама, как докачается)
@@ -4139,7 +4176,8 @@ def main_kb(uid):
 
 
 def ikb(rows):
-    return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in r] for r in rows]}
+    """кнопки под сообщением; «https://…» вместо данных — кнопка-ссылка"""
+    return {"inline_keyboard": [[({"text": t, "url": d} if str(d).startswith("https://") else {"text": t, "callback_data": d}) for t, d in r] for r in rows]}
 
 
 def send(chat, text, kb=None):
@@ -5788,7 +5826,12 @@ def _self_check_report(chat):
     log("самопроверка:", "починил " + "; ".join(fixed) if fixed else "без починок", "| проблемы:", "; ".join(bad) or "нет")
     chat_of(chat)["health_report"] = text
     can = bad and _ollama_ok()
-    send(chat, text, ikb([[("🧠 Разобрать ошибки", "diag")]]) if can else None)
+    rows = [[("🧠 Разобрать ошибки", "diag")]] if can else []
+    if bad and ISSUES_URL:
+        rows.append([("🐞 Сообщить об ошибке на GitHub", issue_url(
+            ISSUES_URL, "Самопроверка: " + "; ".join(bad)[:100], "Самопроверка нашла, что не может починить сама.",
+            text.split("\n\n🔧")[0] + "\n\nОшибки за сутки:\n" + (error_tail(lines=40) or "(нет)"), CODE_VERSION, sys.platform))])
+    send(chat, text, ikb(rows) if rows else None)
 
 
 # ---------- разбор ошибок тяжёлой моделью ----------
