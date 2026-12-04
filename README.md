@@ -4,8 +4,6 @@
 
 **Главное — ничего не уходит в сеть без надобности.** Переписка, документы и картинки не передаются в облачные нейросети. Связь с интернетом — только там, где без неё нельзя, и каждую можно выключить (см. «Что уходит в сеть»).
 
-![Разбор сценария](docs/screenshots/desk-script.png)
-
 ## Что умеет
 
 - **Разговор** через Ollama (по умолчанию Gemma 4 12B, запасная Qwen). На вопросы о фактах может проверить поиском и дать ссылки.
@@ -15,11 +13,6 @@
 - **Где работает**: Telegram-бот, приложение для телефона (PWA) и окно на самом компьютере. У каждого человека свои права и своя папка в базе.
 - **Самопроверка**: сам поднимает Ollama и ComfyUI, а если они не стартуют — объясняет почему (порт занят, мало видеопамяти, ошибка в журнале).
 - **Установщик Tiberius Studio** (Windows): подбирает модели под железо, ставит Ollama и ComfyUI.
-- **Разбор сценария** — пример инструмента под конкретную работу (автор — фокус-пуллер):
-  - сценарий в американской раскладке, метки подсвечены прямо в тексте;
-  - две модели независимо размечают каждую сцену (реквизит, костюм, грим, транспорт, массовка, трюки, спецэффекты), человек решает спорное;
-  - у каждой метки есть цитата и владелец («чей»); точное имя предмета («сумка Нины») модели запоминают и следят за ним от сцены к сцене;
-  - разделы «Персонажи», «Предметы», «Локации», «Таймлайн», «Карта связей», выгрузка листов цехам.
 
 ## Что уходит в сеть
 
@@ -36,17 +29,10 @@
 
 Всё остальное — разговор, документы, картинки, голос — остаётся на компьютере.
 
-| | |
-|---|---|
-| ![Персонажи](docs/screenshots/desk-chars.png) | ![Предметы и континьюити](docs/screenshots/desk-items.png) |
-| ![Таймлайн](docs/screenshots/desk-days.png) | ![Локации](docs/screenshots/desk-places.png) |
-
-Скриншоты «Разбора сценария» сняты на выдуманном демо-сценарии «Ливень».
-
 ## Как устроено
 
-- `bot.py` — весь бот: Telegram, модели, база знаний, разбор сценария. Python 3.13+, только стандартная библиотека; Pillow нужен лишь для надписей на картинках.
-- `app.py` + `web/` — приложение (API, вход по паролю, окно «Разбор сценария»).
+- `bot.py` — весь бот: Telegram, модели, база знаний. Python 3.13+, только стандартная библиотека; Pillow нужен лишь для надписей на картинках.
+- `app.py` + `web/` — приложение (API, вход по паролю, веб-интерфейс).
 - `tunnel.py`, `relay/` — доступ с телефона, когда у компьютера нет белого адреса: ноутбук сам ходит на ваш сервер за запросами.
 - `studio/` — установщик и менеджер обновлений; `studio/release.py` подписывает выпуски.
 - `tests/` — офлайн-проверка: фейковые Ollama, ComfyUI и Telegram, браузерные тесты через Playwright.
@@ -95,4 +81,4 @@
 
 ---
 
-**English.** Tiberius is a general-purpose local AI. Chat, answers from your own documents, image generation and voice all run on one GPU laptop or PC through Ollama and ComfyUI. Nothing goes to the network unless it has to: no cloud LLMs, and every outgoing connection (web search, Telegram, update checks, health reports) is listed above and can be turned off — update checks and reports are off by default. It also ships a screenplay breakdown tool (two local models tag props, wardrobe, vehicles, extras and track item continuity). Telegram bot, PWA or desktop window. Pure Python standard library, AGPL-3.0. The UI is in Russian. Contact: Telegram [@zloy_karlik](https://t.me/zloy_karlik).
+**English.** Tiberius is a general-purpose local AI. Chat, answers from your own documents, image generation and voice all run on one GPU laptop or PC through Ollama and ComfyUI. Nothing goes to the network unless it has to: no cloud LLMs, and every outgoing connection (web search, Telegram, update checks, health reports) is listed above and can be turned off — update checks and reports are off by default. Telegram bot, PWA or desktop window. Pure Python standard library, AGPL-3.0. The UI is in Russian. Contact: Telegram [@zloy_karlik](https://t.me/zloy_karlik).
