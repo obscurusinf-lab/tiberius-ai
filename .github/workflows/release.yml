@@ -1,9 +1,11 @@
-# Выпуск: тег v* → GitHub сам собирает установщик из кода этого коммита и выкладывает его в Releases.
-# Так видно, что Tiberius-Setup-*.exe собран из открытого кода, а не на чьём-то компьютере.
+# Выпуск: поднялась версия в bot.py (CODE_VERSION) → GitHub сам собирает установщик из кода этого коммита
+# и выкладывает его в Releases с тегом v<версия>. Так видно, что Tiberius-Setup-*.exe собран из открытого кода.
+# Версия уже выпущена — ничего не делает. Старые выпуски не удаляются.
 name: release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -11,11 +13,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Версия
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(sed -n 's/^CODE_VERSION = "\([0-9.]*\)".*/\1/p' bot.py)
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then echo "new=0" >> "$GITHUB_OUTPUT"; echo "v$VER уже выпущена"; else echo "new=1" >> "$GITHUB_OUTPUT"; fi
       - name: NSIS
+        if: steps.v.outputs.new == '1'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis unzip
       - name: Сборка установщика
+        if: steps.v.outputs.new == '1'
         run: bash studio/setup/build.sh
       - name: Release
+        if: steps.v.outputs.new == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -23,8 +36,8 @@ jobs:
           EXE=$(ls Tiberius-Setup-*.exe)
           sha256sum "$EXE" > "$EXE.sha256"
           SHA=$(cut -d' ' -f1 "$EXE.sha256")
-          VER="${GITHUB_REF_NAME#v}"
+          VER="${{ steps.v.outputs.ver }}"
           NOTES=$(awk -v v="## $VER" 'index($0, v) == 1 {f=1; next} /^## / {f=0} f' ../../CHANGES.md)
           printf '%s\n\n**Скачать:** `%s` ниже, в Assets (Windows).\nSHA-256: `%s`\n\nСобран GitHub Actions из коммита %s этого репозитория.\nУстановщик не подписан: Windows покажет «неизвестный издатель» → «Подробнее» → «Выполнить в любом случае».\n' \
             "$NOTES" "$EXE" "$SHA" "$GITHUB_SHA" > notes.md
-          gh release create "$GITHUB_REF_NAME" "$EXE" "$EXE.sha256" --title "Тиберий $VER" --notes-file notes.md
+          gh release create "v$VER" "$EXE" "$EXE.sha256" --target "$GITHUB_SHA" --title "Тиберий $VER" --notes-file notes.md
