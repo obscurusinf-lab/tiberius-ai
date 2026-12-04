@@ -18,4 +18,6 @@ rm -f "$T/app_users.json" "$T/owner.txt"
 echo "== приложение: API, права, веб-клиент"; mkdir -p /tmp/shots; python3 apptest.py "$T" | grep -v "^OK"
 S=$(mktemp -d); cp -r "$T"/. "$S"/; rm -f "$S/state.json" "$S/users.json" "$S/owner.txt"; printf 'STUDIO=1\nBOT_NAME=Ассистент\n' >> "$S/.env"
 echo "== режим студии"; python3 harness.py "$S" | grep -E "проблем|упоминания Петра|^  "
+if [ -f ../tools/scrub.py ]; then echo "== чистка: имена и выпуск"; python3 scrubtest.py | grep -v "^OK"; fi
+echo "== обновления только по согласию"; python3 updtest.py | grep -v "^OK" | grep -v "^---\|^    /\|^$"
 echo "== программа Tiberius"; if [ -d "${MG_DIR:-/tmp/mg/proj}" ]; then python3 mgrtest.py | grep -v "^OK"; else echo "пропущено: нет тестовой установки ${MG_DIR:-/tmp/mg/proj}"; fi

@@ -566,6 +566,8 @@ function project() {
         <div class="field"><label>Имя бота в Telegram</label><input id="f_tg_name" value="${esc(S.cfg.tg_name || "")}" placeholder="${esc(S.cfg.name || "Tiberius")}"><small>Как бот подписан в списке чатов. Пусто — как имя помощника.</small></div>
       </div>
     </div>
+    <div style="margin-top:22px" class="switch ${S.cfg.updates ? "on" : ""}" id="updsw"><i></i><span><b>Проверять обновления у автора</b> <span style="color:var(--muted)">— по желанию</span><br><span style="color:var(--muted);font-size:13px">Раз в 6 часов программа обращается к серверу автора${S.data.update_host ? ` (<b style="color:var(--text)">${esc(S.data.update_host)}</b>)` : ""} и проверяет, вышла ли новая версия. Сервер видит IP-адрес этого компьютера и номер версии. Обновление ставится только по кнопке администратора, перед этим видно, что изменилось; подпись выпуска проверяется. Документы, переписка и файлы не передаются. Выключить можно в любой момент.</span></span></div>
+    <div style="margin-top:14px;${S.cfg.updates ? "" : "display:none"}" class="switch ${S.cfg.report ? "on" : ""}" id="repsw"><i></i><span><b>Отправлять автору отчёт о состоянии</b><br><span style="color:var(--muted);font-size:13px">Раз в 6 часов: версия, видеокарта и память, свободное место, список моделей, итог самопроверки (только ✅/❌), число ошибок, сколько файлов в базе и людей, имя помощника. Документы, вопросы и ответы — никогда. Помогает автору находить поломки.</span></span></div>
     <details class="adv" ${S.advOpen ? "open" : ""}><summary>Для специалиста</summary><div class="form" style="margin-top:14px">${ADV.map(fld).join("")}</div>
       <div style="margin-top:18px" class="switch ${S.cfg.dry ? "on" : ""}" id="dry"><i></i><span><b>Пробный прогон</b><br><span style="color:var(--muted);font-size:13px">Показать все шаги, ничего не скачивая и не меняя.</span></span></div></details>`;
   const all = [...FIELDS, ...ADV];
@@ -587,6 +589,8 @@ function project() {
   $("#f_dir").onchange = dirChanged; dirChanged();
   $("#browse").onclick = async () => { const r = await api("browse", {dir: S.cfg.dir}); if (r.dir) { $("#f_dir").value = r.dir.replaceAll("/", S.data.os === "windows" ? "\\" : "/"); dirChanged(); } };
   $("#dry").onclick = () => { S.cfg.dry = !S.cfg.dry; $("#dry").classList.toggle("on", S.cfg.dry); projDock(); };
+  $("#updsw").onclick = () => { S.cfg.updates = !S.cfg.updates; if (!S.cfg.updates) S.cfg.report = false; $("#updsw").classList.toggle("on", S.cfg.updates); $("#repsw").classList.toggle("on", S.cfg.report); $("#repsw").style.display = S.cfg.updates ? "" : "none"; };
+  $("#repsw").onclick = () => { S.cfg.report = !S.cfg.report; $("#repsw").classList.toggle("on", S.cfg.report); };
   $("#tgsw").onclick = () => { S.cfg.tg_on = !S.cfg.tg_on; $("#tgsw").classList.toggle("on", S.cfg.tg_on); $("#tgbox").style.display = S.cfg.tg_on ? "" : "none"; };
   ["tg_token", "tg_name"].forEach(k => $("#f_" + k).oninput = () => { S.cfg[k] = $("#f_" + k).value.trim(); if (k === "tg_token") { S.tgres = ""; S.tgok = null; } });
   $("#tgchk").onclick = async () => {
@@ -773,14 +777,30 @@ async function overview() {
   try {
     const u = await api("code_status", {dir: x.dir});
     if (gone(g)) return;
+    if (u.off) {
+      $("#upd").innerHTML = `Проверка обновлений выключена — к серверу автора программа не обращается.`;
+      $("#updb").innerHTML = `<button class="btn" id="updon" style="margin-top:12px;padding:9px 16px">Включить проверку…</button>`;
+      $("#updon").onclick = () => { $("#updb").innerHTML = `<div class="infobox" id="updwarn" style="margin-top:12px">Раз в 6 часов программа будет обращаться к серверу автора${u.host ? ` (<b style="color:var(--text)">${esc(u.host)}</b>)` : ""} и проверять, вышла ли новая версия. Сервер видит IP-адрес этого компьютера и номер версии. Обновление ставится только по вашей кнопке, подпись выпуска проверяется, копия текущей версии сохраняется. Документы и переписка не передаются.</div>
+        <div class="row" style="margin-top:10px"><button class="btn main" id="updyes">Включить</button><button class="btn" id="updno">Отмена</button></div>`;
+        $("#updyes").onclick = async () => { await api("upd_set", {dir: x.dir, on: true}); overview(); };
+        $("#updno").onclick = () => overview(); };
+      return; }
+    const offLink = `<div class="s" style="margin-top:10px"><a href="#" id="updoff" style="color:var(--muted)">Выключить проверку обновлений</a></div>`;
     if (!u.files.length && !u.manager_files.length) {
       $("#upd").textContent = `Последняя версия (проверено в ${new Date().toLocaleTimeString("ru").slice(0, 5)}).`;
-      $("#updb").innerHTML = `<button class="btn" id="recheck" style="margin-top:12px;padding:9px 16px">Проверить ещё раз</button>`;
-      $("#recheck").onclick = () => overview(); return; }
-    $("#upd").innerHTML = `<b style="color:var(--text)">Есть ${u.newer ? "новая версия " : "версия "}${esc(u.version)}</b> от ${esc(fmtDate(u.date))}${notesHtml(u)}`;
-    $("#updb").innerHTML = `<button class="btn main" style="margin-top:12px" id="doupd">Обновить</button><div class="s" style="margin-top:8px">Скачается только изменённое, подпись выпуска проверяется. Перед заменой — копия текущего, Tiberius перезапустится сам.</div>`;
+      $("#updb").innerHTML = `<button class="btn" id="recheck" style="margin-top:12px;padding:9px 16px">Проверить ещё раз</button>` + offLink;
+      $("#recheck").onclick = () => overview(); updOff(x); return; }
+    $("#upd").innerHTML = `<b style="color:var(--text)">Есть ${u.newer ? "новая версия " : "версия "}${esc(u.version)}</b> от ${esc(fmtDate(u.date))}${notesHtml(u)}` +
+      (u.source ? `<div style="margin-top:10px">Код этой версии открыт: <a href="${esc(u.source)}" target="_blank" rel="noopener" style="color:var(--text)">посмотреть на GitHub</a></div>` : "");
+    $("#updb").innerHTML = `<button class="btn main" style="margin-top:12px" id="doupd">Обновить</button><div class="s" style="margin-top:8px">Скачается только изменённое, подпись выпуска проверяется. Перед заменой — копия текущего, Tiberius перезапустится сам.</div>` + offLink;
+    updOff(x);
     $("#doupd").onclick = async () => { const r = await api("code_update", {dir: x.dir}); if (r.error) return alertBox(r.error); jobView("Обновление Tiberius", overview); };
   } catch (e) { if (!gone(g) && $("#upd")) { $("#upd").textContent = "Не достучался до сервера обновлений: " + e.message; $("#updb").innerHTML = `<button class="btn" id="recheck" style="margin-top:12px;padding:9px 16px">Проверить ещё раз</button>`; $("#recheck").onclick = () => overview(); } }
+}
+
+function updOff(x) {
+  const a = $("#updoff"); if (!a) return;
+  a.onclick = async e => { e.preventDefault(); await api("upd_set", {dir: x.dir, on: false}); overview(); };
 }
 
 async function svcCard(x) {
@@ -1089,7 +1109,7 @@ async function startWizard(inst) {
   if (inst) inst.models.forEach(id => by(id) && by(id).kind !== "part" && S.sel.add(id));
   S.disks = S.data.probe.disks;
   S.cfg = {dir: inst ? inst.dir : S.data.defaults.dir, project: inst ? inst.project : "tiberius", name: inst ? inst.name : "Tiberius", admin: "", support: "",
-           port: inst ? inst.port : S.data.defaults.port, hf_mirror: "", tg_proxy: "", tg_on: false, tg_token: "", tg_name: "", dry: false};
+           port: inst ? inst.port : S.data.defaults.port, hf_mirror: "", tg_proxy: "", tg_on: false, tg_token: "", tg_name: "", dry: false, updates: false, report: false};
   if (inst) S.projTouched = true;
   S.maxStep = inst ? 1 : 0; go(inst ? 1 : 0);
 }

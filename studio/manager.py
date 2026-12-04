@@ -122,13 +122,33 @@ def changed(files, root):
             or sha_file(os.path.join(root, *rel.split("/"))) != meta["sha256"]]
 
 
+def upd_on(d):
+    """проверять обновления у автора — только если включено (UPDATE_CHECK=0 — выключено; старые установки без ключа — вкл)"""
+    env = read_env(d)
+    return env.get("UPDATE_CHECK", "1") != "0" and bool(env.get("UPDATE_URL") or I.UPDATE_URL)
+
+
+def upd_set(d, on):
+    set_env(d, {"UPDATE_CHECK": "1" if on else "0"})
+    return {"ok": True, "on": upd_on(d)}
+
+
+def remote_for(d):
+    if not upd_on(d):
+        raise RuntimeError("проверка обновлений выключена — включите её на экране «Сервер»")
+    return remote(read_env(d).get("UPDATE_URL"))
+
+
 def code_status(d):
-    base, man, _ = remote(read_env(d).get("UPDATE_URL"))
+    if not upd_on(d):
+        return {"off": True, "current": code_version(d), "host": I.update_host(read_env(d).get("UPDATE_URL")), "files": [], "manager_files": []}
+    base, man, _ = remote_for(d)
     ch = [r for r in changed(man["files"], d) if r in CODE_FILES_OK or r.startswith("web/")]
     mch = changed(man.get("manager", {}), I.HERE)
     return {"version": man["version"], "date": man.get("date"), "notes": man.get("notes", ""), "current": code_version(d),
             "files": ch, "manager_files": mch, "newer": vt(man["version"]) > vt(code_version(d)),
-            "history": [h for h in man.get("history", []) if vt(h.get("version")) > vt(code_version(d))][:15]}
+            "history": [h for h in man.get("history", []) if vt(h.get("version")) > vt(code_version(d))][:15],
+            "source": (man.get("source") or {}).get("url") if str((man.get("source") or {}).get("url", "")).startswith("https://github.com/") else None}
 
 
 def vt(v):
@@ -144,7 +164,7 @@ def fetch_verified(base, man, rel, meta):
 
 def code_update(d):
     """код проекта + сам менеджер. Код: проверка компиляции → копия в backup/before_update → замена; бот перезапустится сам"""
-    base, man, _ = remote(read_env(d).get("UPDATE_URL"))
+    base, man, _ = remote_for(d)
     files = {r: m for r, m in man["files"].items() if r in CODE_FILES_OK or r.startswith("web/")}
     todo = changed(files, d)
     stage = os.path.join(d, "update_stage")
@@ -209,7 +229,7 @@ def models_status(d, probe=None):
     pj = json.load(open(os.path.join(d, "project.json"), encoding="utf-8"))
     local_cat = {m["id"]: m for m in I.load_catalog()}
     try:
-        _, man, rcat = remote(read_env(d).get("UPDATE_URL"))
+        _, man, rcat = remote_for(d)
         rby = {m["id"]: m for m in (rcat or {}).get("models", [])}
         net = None
     except Exception as e:  # нет связи с сервером обновлений — показываем то, что стоит, без рекомендаций
@@ -261,7 +281,7 @@ def models_status(d, probe=None):
 def models_update(d, ids):
     """обновить/докачать модели проекта (и поставить рекомендованные): старая остаётся, пока новая не скачалась целиком"""
     try:
-        _, man, rcat = remote(read_env(d).get("UPDATE_URL"))
+        _, man, rcat = remote_for(d)
         rby = {m["id"]: m for m in (rcat or {}).get("models", [])}
     except Exception:
         rby, rcat = {}, None

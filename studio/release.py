@@ -25,6 +25,18 @@ MANAGER = ["install.py", "install_gui.py", "manager.py", "gui.html", "catalog.js
 DEFAULT_KEY = os.path.expanduser("~/.tiberius/release.key")
 
 
+def scrubber():
+    """tools/scrub.py (есть только в рабочем репо): названия сценариев, имена, личное — в выпуск не пускаем"""
+    p = os.path.join(REPO, "tools", "scrub.py")
+    if not os.path.exists(p):
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("scrub", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def code_version():
     m = re.search(r'^CODE_VERSION = "([\d.]+)"', open(os.path.join(REPO, "bot.py"), encoding="utf-8").read(), re.M)
     if not m:
@@ -88,9 +100,22 @@ def publish(a):
     except Exception:
         hist = []
     hist = [h for h in hist if h.get("version") != ver]
+    S = scrubber()
+    if S:  # описания прошлых выпусков тоже чистим: их видит каждый, кто скачает manifest.json
+        hist = [dict(h, notes=S.scrub(h.get("notes") or "")) for h in hist]
+        hits = S.scan(vdir, skip=(), public=False) + [("manifest: notes", i, w) for i, w in S.scan_text(notes)]
+        if hits:
+            shutil.rmtree(vdir, ignore_errors=True)
+            raise SystemExit("в выпуске запрещённые слова (tools/scrub.py) — не выпускаю:\n" +
+                             "\n".join("  %s:%s  %s" % h for h in hits[:30]))
     hist.insert(0, {"version": ver, "date": datetime.datetime.now().strftime("%Y-%m-%d"), "notes": notes})
     man = {"history": hist[:40], "product": "tiberius", "version": ver, "manager": mgr, "catalog": cat, "date": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
            "notes": notes, "base": f"v/{ver}/", "files": files}
+    if getattr(a, "source", None):
+        repo, _, commit = a.source.partition("@")
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise SystemExit("--source: нужно owner/repo@<полный sha коммита>")
+        man["source"] = {"repo": repo, "commit": commit, "url": f"https://github.com/{repo}/tree/{commit}"}
     body = json.dumps(man, ensure_ascii=False, indent=1, sort_keys=True).encode("utf-8")
     open(os.path.join(out, "manifest.json"), "wb").write(body)
     open(os.path.join(out, "manifest.sig"), "w").write(E.sign(key, body).hex() + "\n")
@@ -122,6 +147,8 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--notes")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--source", help="owner/repo@commit открытого кода этого выпуска: программа покажет ссылку, "
+                                     "tools/verify_release.py сверит каждый файл с GitHub")
     a = ap.parse_args()
     if a.cmd == "keygen":
         if os.path.exists(a.key):

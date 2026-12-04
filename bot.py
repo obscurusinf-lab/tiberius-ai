@@ -29,8 +29,23 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.80"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.81"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
+def upd_on():
+    """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
+    return bool(UPDATE_URL) and ENV.get("UPDATE_CHECK", "1") != "0"
+
+
+def upd_host():
+    return urllib.parse.urlsplit(UPDATE_URL).netloc if UPDATE_URL else ""
+
+
+def upd_warning():
+    return (f"⬇️ Проверка обновлений: раз в 6 часов я спрашиваю у сервера автора ({upd_host()}), вышла ли новая версия. "
+            "Сервер видит IP-адрес этого компьютера и номер версии — больше ничего. Обновление ставится только по вашей кнопке, "
+            "перед этим видно, что изменилось; подпись выпуска проверяется, копия текущей версии сохраняется.")
+
+
 UPDATE_PUBKEY = "1d1cda16100c386582d04576ef39b4e52c25bdbeb682785e6c0cdbf0e97f2208"  # Ed25519: выпуск подписан ключом Петра
 SUPPORT_CONTACT = ENV.get("SUPPORT_CONTACT", "в поддержку")
 OLLAMA = ENV.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -1617,7 +1632,7 @@ BD_PROMPT = ("Ты — второй режиссёр, делаешь поэпи�
              "(документы, деньги, фото, часы, сумка, сигареты, бутылка, телефон, рация). Если понятно, чей предмет, — пиши с владельцем: "
              "«часы Орлова», «сумка Анны». НЕ пиши в props: мебель и обстановку (стол, стул, дверь, окно, шкаф, кровать, занавески, лестница, стена) — "
              "это декорация; части тела; одежду (это costume); общие слова без конкретики («вещи», «еда», «предметы»).\n"
-             "vehicles — транспорт в кадре, тоже с владельцем, если ясно: «машина Миронова», «милицейский грузовик»; animals — животные в кадре (с хозяином, если ясно); "
+             "vehicles — транспорт в кадре, тоже с владельцем, если ясно: «машина Миронова», «милицейский УАЗ»; animals — животные в кадре (с хозяином, если ясно); "
              "weapons — оружие (с владельцем: «пистолет Козича»).\n"
              "extras — массовка: люди без реплик, которые ФИЗИЧЕСКИ есть в кадре (оперативники, бойцы, прохожие, сотрудники, посетители), с числом, если указано; "
              "сюда же безымянные голоса («голос по рации», «голос диспетчера»). НЕ пиши тех, о ком только говорят или вспоминают, "
@@ -2332,7 +2347,7 @@ def _bd_notify_load():
 
 def bd_eta(nscenes):
     """сколько займёт разметка: две модели читают каждую сцену (27B — ~1 мин, вторая — секунды)"""
-    m = nscenes * 0.9  # «Гроза»: 880 сцен — 13 ч
+    m = nscenes * 0.9  # «сериал А»: 880 сцен — 13 ч
     return f"{m / 60:.0f} ч" if m >= 90 else f"{max(1, round(m))} мин"
 
 
@@ -3887,7 +3902,7 @@ def kb_save_upload(name, data, folder=None):
 
 # ---------- синхронизация папки knowledge с GitHub (если в .env есть GITHUB_TOKEN) ----------
 GH_TOKEN = ENV.get("GITHUB_TOKEN", "")
-GH_REPO = ENV.get("GITHUB_REPO", "obscurusinf-lab/tiberius-local")
+GH_REPO = ENV.get("GITHUB_REPO", "obscurusinf-lab/tiberius-ai")
 GH_DIR = "knowledge"
 
 
@@ -4185,8 +4200,9 @@ def settings_view():
             "\n\n🤔 Раздумья — думать перед ответом: умнее, но дольше."
             "\n🌐 Поиск — проверять факты в интернете."
             "\n✨ Улучшать промпт — расписывать короткую идею перед рисованием (модель может отказаться от откровенного)."
-            + ("\n📡 Отчёт о состоянии — раз в 6 часов разработчику уходит, исправна ли программа: версия, видеокарта, итог самопроверки. "
-               "Документы, вопросы и ответы — никогда." if STUDIO and FLEET_URL else "") +
+            + ("\n" + upd_warning() if STUDIO and UPDATE_URL else "")
+            + ("\n📡 Отчёт о состоянии — раз в 6 часов разработчику уходит, исправна ли программа: версия, видеокарта и память, "
+               "список моделей, итог самопроверки, имя помощника. Документы, вопросы и ответы — никогда." if STUDIO and FLEET_URL else "") +
             "\n🎛 Кто рисует — авто: картинки, надписи и правки фото → Qwen Image, для игры → FLUX.2 klein (лицензия позволяет), перерисовка фото в стиле → Z-Image.")
     kb = ikb([[(f"🧠 Модель: {cur_model()}", "set:models")],
               [(f"🤔 Раздумья {on(STATE['think'])}", "set:think"), (f"🌐 Поиск {on(STATE['search'])}", "set:search")],
@@ -4196,6 +4212,8 @@ def settings_view():
               [("📱 Мой вход в приложение", "app:me"), ("🩺 Самопроверка", "health")],
               [("⬇️ Обновления" + (f" — есть {SUPD['latest']}" if SUPD["latest"] and _ver(SUPD["latest"]) > _ver(CODE_VERSION) else ""), "supd:check")] if STUDIO
               else [("⬇️ Обновиться с GitHub", "upd:check")],
+              *([[("⬇️ Проверять обновления у автора: " + ("вкл" if upd_on() else "выкл"), "supd:" + ("off" if upd_on() else "on"))]]
+                if STUDIO and UPDATE_URL else []),
               *([[("📡 Отчёт о состоянии разработчику: " + ("вкл" if ENV.get("FLEET_REPORT", "1") != "0" else "выкл"), "set:fleet")]]
                 if STUDIO and FLEET_URL else []),
               [(("🎬 Уступить видеокарту монтажу: " if STUDIO else "🎮 Режим игры: ") + ("ВКЛ — видеокарта свободна" if STATE["game"] else "выкл"), "set:game")],
@@ -6038,7 +6056,7 @@ def supd_fetcher(man):
 # Чего НЕ уходит никогда: тексты документов, имена файлов, вопросы, ответы, журнал. Выключить — FLEET_REPORT=0 в .env
 # или кнопкой в настройках.
 START = time.time()
-FLEET_URL = (ENV.get("FLEET_URL") or (UPDATE_URL.replace("/tiberius-updates", "/tiberius-fleet/report") if UPDATE_URL else "")).rstrip("/")
+FLEET_URL = (ENV.get("FLEET_URL") or (re.sub(r"/tiberius-updates(/.*)?$", "/tiberius-fleet/report", UPDATE_URL) if UPDATE_URL else "")).rstrip("/")
 
 
 def install_id():
@@ -6231,6 +6249,8 @@ def supd_loop():
         except Exception as e:
             log("отчёт о состоянии: ошибка", e)
         try:
+            if not upd_on():
+                raise StopIteration
             man, changed = supd_check()
             if changed and _ver(man["version"]) > _ver(CODE_VERSION) and SUPD["told"] != man["version"]:
                 SUPD["told"] = man["version"]
@@ -6238,6 +6258,8 @@ def supd_loop():
                 if TG_ON and owner():
                     send(owner(), f"⬇️ Вышло обновление {NAME} {man['version']} (сейчас {CODE_VERSION})." + (f"\n\n{man['notes']}" if man.get("notes") else ""),
                          ikb([[("Посмотреть", "supd:check")]]))
+        except StopIteration:
+            pass
         except Exception as e:
             SUPD["err"] = str(e)[:300]
             log("обновление: проверка не удалась", e)
@@ -7858,8 +7880,21 @@ def handle_button(q):
         if is_owner:
             diagnose(chat, c.get("health_report") or "\n".join(self_check(fix=False)[0]))
         return
+    if data in ("supd:on", "supd:off") and is_owner:
+        set_env("UPDATE_CHECK", "1" if data == "supd:on" else "0")
+        if data == "supd:off":
+            send(chat, "Проверка обновлений выключена: к серверу автора больше не обращаюсь. Включить — «⚙️ Настройки».")
+            return
+        data = "supd:check"
     if data == "supd:check" or data.startswith("supd:go:"):
         if not is_owner:
+            return
+        if not upd_on():
+            if not UPDATE_URL:
+                send(chat, "Сервер обновлений не задан. Новую версию можно скачать со страницы проекта.")
+                return
+            send(chat, "Проверка обновлений выключена.\n\n" + upd_warning() + "\n\nВключить?",
+                 ikb([[("✅ Включить и проверить", "supd:on"), ("Не сейчас", "noop")]]))
             return
         try:
             man, changed = supd_check()
@@ -7872,7 +7907,9 @@ def handle_button(q):
                 send(chat, f"✅ Установлена последняя версия: {CODE_VERSION}.")
             else:
                 send(chat, f"⬇️ {'Новая версия' if newer else 'Версия'} {man['version']} от {man['date']} (сейчас {CODE_VERSION})."
-                           + (f"\n\n{man['notes']}" if man.get("notes") else "") + f"\n\nМеняется файлов: {len(changed)}. "
+                           + (f"\n\n{man['notes']}" if man.get("notes") else "")
+                           + (f"\n\nКод этой версии открыт: {man['source']['url']}" if isinstance(man.get("source"), dict) and str(man["source"].get("url", "")).startswith("https://github.com/") else "")
+                           + f"\n\nМеняется файлов: {len(changed)}. "
                            "Перед заменой проверю подпись и что новый код запускается, сохраню копию текущего; если что — ярлык «откатить».",
                      ikb([[(f"✅ Обновить до {man['version']}", f"supd:go:{man['version']}"), ("Не сейчас", "noop")]]))
             return

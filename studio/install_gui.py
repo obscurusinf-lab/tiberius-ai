@@ -26,7 +26,8 @@ def args_ns(o):
         all=bool(o.get("all")), only=o.get("only") or None, skip=o.get("skip") or None,
         hf_mirror=o.get("hf_mirror") or None, name=o.get("name") or "Tiberius", admin=o.get("admin") or "Администратор",
         support=o.get("support") or "в поддержку", dry_run=bool(o.get("dry", False)),
-        tg_token=(o.get("tg_token") or "").strip() if o.get("tg_on") else None, tg_name=o.get("tg_name") or None, tg_proxy=o.get("tg_proxy") or None)
+        tg_token=(o.get("tg_token") or "").strip() if o.get("tg_on") else None, tg_name=o.get("tg_name") or None, tg_proxy=o.get("tg_proxy") or None,
+        updates=bool(o.get("updates")), report=bool(o.get("updates") and o.get("report")))
 
 
 def default_dir():
@@ -53,7 +54,8 @@ def do_probe(o):
     tags, listed = p["software"].get("ollama_models") or [], I.comfy_listed()
     have = {m["id"]: I.have_model(m, tags, mdir, listed) for m in cat}
     warn = {m["id"]: I.warns(m, p, vram) for m in cat}
-    return {"probe": p, "catalog": cat, "fit": fit, "warn": warn, "plan": plan, "have": have, "defaults": {"dir": a.dir, "port": free_port(I.PORTS["app"])}, "os": I.OS}
+    return {"probe": p, "catalog": cat, "fit": fit, "warn": warn, "plan": plan, "have": have, "defaults": {"dir": a.dir, "port": free_port(I.PORTS["app"])}, "os": I.OS,
+            "update_host": I.update_host()}
 
 
 def do_disk(o):
@@ -232,6 +234,10 @@ def job(title, fn):
     return {"ok": True}
 
 
+def do_upd_set(o):
+    return M.upd_set(need_dir(o), bool(o.get("on")))
+
+
 def do_code_status(o):
     return M.code_status(need_dir(o))
 
@@ -349,7 +355,7 @@ def do_tg(o):
     return I.tg_check(o.get("token"), o.get("proxy") or None)
 
 
-ROUTES = {"home": do_home, "code_status": do_code_status, "code_update": do_code_update, "models_status": do_models_status,
+ROUTES = {"home": do_home, "code_status": do_code_status, "code_update": do_code_update, "upd_set": do_upd_set, "models_status": do_models_status,
           "models_update": do_models_update, "users": do_users, "add_user": do_add_user, "knocks": do_knocks, "knock_answer": do_knock_answer, "del_user": do_del_user, "qr": do_qr,
           "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install}
 

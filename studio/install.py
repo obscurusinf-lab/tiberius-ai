@@ -13,7 +13,7 @@
 Только стандартная библиотека Python 3.9+. Работает на Windows, Linux и macOS.
 Результаты: probe.json, plan.json и install.log в папке проекта.
 """
-import argparse, ctypes, datetime, hashlib, json, os, platform, re, shutil, socket, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import argparse, ctypes, datetime, hashlib, json, os, platform, re, shutil, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)  # код Tiberius рядом с папкой studio
@@ -21,7 +21,12 @@ CATALOG = os.path.join(HERE, "catalog.json")
 OS = {"Windows": "windows", "Linux": "linux", "Darwin": "mac"}.get(platform.system(), "other")
 PORTS = {"ollama": 11434, "comfyui": 8188, "app": 8095}
 COMFY_ZIP = "https://github.com/comfyanonymous/ComfyUI/archive/refs/heads/master.zip"
-UPDATE_URL = os.environ.get("TIBERIUS_UPDATE_URL") or "https://your-server.example/tiberius-updates"  # сервер обновлений Петра (выпуски подписаны, см. studio/release.py)
+UPDATE_URL = os.environ.get("TIBERIUS_UPDATE_URL") or "https://129-101-125-92.sslip.io/tiberius-updates/open"  # сервер обновлений Петра (выпуски подписаны, см. studio/release.py)
+
+
+def update_host(url=None):
+    """адрес сервера обновлений для честного предупреждения в мастере"""
+    return urllib.parse.urlsplit(url or UPDATE_URL).netloc if (url or UPDATE_URL) else ""
 TORCH_CUDA = "https://download.pytorch.org/whl/cu128"
 HF_HOSTS = ["https://huggingface.co", "https://hf-mirror.com"]  # из России huggingface.co бывает недоступен — тогда зеркало
 OLLAMA_SETUP = {"windows": ["https://ollama.com/download/OllamaSetup.exe",
@@ -346,6 +351,7 @@ def make_plan(p, args):
         "verify": [m for m in pick if by[m].get("commercial") == "verify"],
         "hf": args.hf_mirror or "https://huggingface.co",
         "name": args.name, "support": args.support, "admin": args.admin,
+        "updates": bool(getattr(args, "updates", False)), "report": bool(getattr(args, "report", False)),
         "tg_token": getattr(args, "tg_token", None), "tg_name": getattr(args, "tg_name", None), "tg_proxy": getattr(args, "tg_proxy", None),
     }
     return plan
@@ -894,7 +900,9 @@ def write_project(plan, p, dry):
     step("Настройки проекта")
     by = {m["id"]: m for m in load_catalog()}
     env = {"STUDIO": "1", "BOT_NAME": plan.get("name") or "Tiberius", "TELEGRAM_ENABLED": "0", "APP_LOCAL_PORT": str(plan.get("port") or PORTS["app"]),
-           "APP_LAN": "1", "SUPPORT": "off", "SUPPORT_CONTACT": plan.get("support") or "в поддержку", "UPDATE_URL": UPDATE_URL}
+           "APP_LAN": "1", "SUPPORT": "off", "SUPPORT_CONTACT": plan.get("support") or "в поддержку", "UPDATE_URL": UPDATE_URL,
+           # к серверу автора — только с согласия: галочки «Проверять обновления» и «Отчёт о состоянии» в мастере
+           "UPDATE_CHECK": "1" if plan.get("updates") else "0", "FLEET_REPORT": "1" if plan.get("updates") and plan.get("report") else "0"}
     tg_keys = ()
     if plan.get("tg_token"):
         env.update(TELEGRAM_ENABLED="1", TELEGRAM_TOKEN=plan["tg_token"].strip(), OWNER_CODE=plan["owner_code"])
@@ -920,7 +928,7 @@ def write_project(plan, p, dry):
             if "=" in ln and not ln.lstrip().startswith("#"):
                 k, v = ln.rstrip("\n").split("=", 1)
                 old[k.strip()] = v
-    old.update({k: v for k, v in env.items() if k not in old or k in ("TTS_PY", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "OLLAMA_MODEL", "DEEP_MODEL", "UNET", "CLIP", "VAE", "QWEN_UNET", "KLEIN_UNET") + tg_keys})
+    old.update({k: v for k, v in env.items() if k not in old or k in ("TTS_PY", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "OLLAMA_MODEL", "DEEP_MODEL", "UNET", "CLIP", "VAE", "QWEN_UNET", "KLEIN_UNET", "UPDATE_CHECK", "FLEET_REPORT") + tg_keys})
     with open(envp, "w", encoding="utf-8") as f:
         f.write("# Tiberius — настройки проекта (секреты сюда, в git не класть)\n")
         f.writelines(f"{k}={v}\n" for k, v in old.items())
@@ -1157,6 +1165,8 @@ def main():
     ap.add_argument("--all", action="store_true", help="разрешить некоммерческие модели")
     ap.add_argument("--name", default="Tiberius", help="как зовут ассистента у заказчика")
     ap.add_argument("--admin", default="Администратор", help="имя администратора (тебя) — получит логин со всеми правами")
+    ap.add_argument("--updates", action="store_true", help="проверять обновления на сервере автора (по умолчанию — нет)")
+    ap.add_argument("--report", action="store_true", help="отправлять автору отчёт о состоянии (только вместе с --updates)")
     ap.add_argument("--support", default="в поддержку", help="кому писать, если сломалось (покажется в самопроверке)")
     ap.add_argument("--only", type=lambda s: [x.strip() for x in s.split(",") if x.strip()])
     ap.add_argument("--skip", type=lambda s: [x.strip() for x in s.split(",") if x.strip()])
