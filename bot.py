@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.85"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.86"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -1244,8 +1244,8 @@ def llama_stop(why=""):
 
 
 @on_gpu
-def ollama_chat(messages, keep_alive="10m", think=False, tools=None, temperature=0.5, num_predict=None, model=None, on_text=None, num_ctx=None, fmt=None):
-    if llama_route(model, messages):  # LLM_ENGINE=llamacpp: основная модель — Qwen4 в llama-server
+def ollama_chat(messages, keep_alive="10m", think=False, tools=None, temperature=0.5, num_predict=None, model=None, on_text=None, num_ctx=None, fmt=None, ollama_only=False):
+    if not ollama_only and llama_route(model, messages):  # ollama_only: модель нужна именно из Ollama (второе чтение разметки), а не Qwen4  # LLM_ENGINE=llamacpp: основная модель — Qwen4 в llama-server
         free_comfy()
         try:
             return llama_chat(messages, think=think, tools=tools, temperature=temperature, num_predict=num_predict, on_text=on_text, fmt=fmt)
@@ -3167,8 +3167,22 @@ def bd_quote_ok(quote, body_norm):
     return hit / len(words) >= 0.75
 
 
-def bd_model():
-    """Первое чтение — самая сильная из установленных моделей: BD_MODEL из .env → «глубокая» (27B) → обычная"""
+QWEN4_ID = "qwen4"  # имя «модели» разметки, когда читает Qwen4 в llama-server (не Ollama)
+BD_ON_QWEN4 = ENV.get("BD_ON_QWEN4", "1") != "0"  # BD_ON_QWEN4=0 — разметка как раньше, на моделях Ollama
+
+
+def bd_qwen4():
+    """Разметка идёт на Qwen4 в llama-server: движок llamacpp, не выключено BD_ON_QWEN4=0, не игра, и сервер отвечает
+    либо его можно поднять (llama.cpp и модель стоят, недавно не падал). Иначе — откат на Ollama, как было"""
+    if LLM_ENGINE != "llamacpp" or not BD_ON_QWEN4 or STATE.get("game"):
+        return False
+    if llama_ok():
+        return True
+    return time.time() - LLAMA["fail"] > 120 and deep_qwen4()
+
+
+def bd_ollama_model():
+    """прежний выбор первого чтения на Ollama: BD_MODEL из .env → «глубокая» (27B) → обычная"""
     have = installed()
     for m in (ENV.get("BD_MODEL", ""), DEEP_MODEL):
         if m and m in have:
@@ -3176,9 +3190,26 @@ def bd_model():
     return cur_model()
 
 
+def bd_model():
+    """Первое чтение — Qwen4 через llama-server (QWEN4_ID); нет сервера — как раньше: BD_MODEL из .env → «глубокая» (27B) → обычная"""
+    return QWEN4_ID if bd_qwen4() else bd_ollama_model()
+
+
+def bd_gemma():
+    """Gemma 4 12B (первая из OLLAMA_MODEL, что стоит): вторая, независимая читающая модель при Qwen4 в первой"""
+    have = installed()
+    for m in MODELS:
+        if m in have or m + ":latest" in have:
+            return m
+    return cur_model()
+
+
 def bd_model2():
-    """Второе, независимое чтение — другая модель (у разных моделей разные ошибки). None — второй нет."""
+    """Второе, независимое чтение — другая модель (у разных моделей разные ошибки). None — второй нет.
+    При Qwen4 в первом чтении — Gemma (или BD_MODEL2 из .env, если задана и стоит); иначе — как раньше"""
     m = ENV.get("BD_MODEL2", "")
+    if bd_qwen4():
+        return m if m and m in installed() else bd_gemma()
     m = m if m and m in installed() else cur_model()
     return m if m != bd_model() else None
 
@@ -3374,11 +3405,38 @@ def ensure_models():
             time.sleep(60)
 
 
+def json_from(text):
+    """первый {...} из текста модели (размышление или ответ с обёрткой) → строка JSON или ''"""
+    text = text or ""
+    a, b = text.find("{"), text.rfind("}")
+    return text[a:b + 1] if 0 <= a < b else ""
+
+
+def bd_ask(msgs, model):
+    """ответ модели разметки (строка JSON). Qwen4 (QWEN4_ID): без размышления; пустой content (размышление съело max_tokens
+    или сервер его всё же включил) — JSON из reasoning_content, иначе ещё одна попытка с вдвое большим окном; сервер лёг —
+    откат на модель Ollama. Остальное — Ollama, как раньше"""
+    if model == QWEN4_ID:
+        try:
+            if not llama_ok() and not llama_start():
+                raise RuntimeError("llama-server не поднялся")
+            for k in (1, 2):
+                msg = llama_chat(msgs, think=False, temperature=0.1, num_predict=900 * k, fmt=bd_schema())
+                raw = (msg.get("content") or "").strip() or json_from(msg.get("thinking"))
+                if raw:
+                    return raw
+                log("разметка: Qwen4 вернул пустой ответ", "— ещё раз с большим окном" if k == 1 else "— отдаю пустое чтение")
+            return "{}"
+        except Exception as e:
+            log("разметка: Qwen4 не ответил —", repr(e)[:200], "— читает модель Ollama")
+            model = bd_ollama_model()
+    msg = ollama_chat(msgs, temperature=0.1, num_predict=900, fmt=bd_schema(), model=model, keep_alive="5m", ollama_only=True)  # Gemma = основная модель Ollama, но читает она сама, а не Qwen4 через llama_route
+    return msg.get("content") or "{}"
+
+
 def bd_tag_scene(text, model=None, prompt=BD_PROMPT):
     """Одна сцена → [{cat, item, quote}] ответ модели как есть (сверка — в bd_merge)"""
-    msg = ollama_chat([{"role": "system", "content": prompt}, {"role": "user", "content": "Сцена:\n" + text[:5000]}],
-                      temperature=0.1, num_predict=900, fmt=bd_schema(), model=model, keep_alive="5m")
-    raw = msg.get("content") or "{}"
+    raw = bd_ask([{"role": "system", "content": prompt}, {"role": "user", "content": "Сцена:\n" + text[:5000]}], model)
     try:
         data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
     except Exception:
@@ -3779,6 +3837,8 @@ def bd_send(chat, doc, caption):
 
 
 def bd_unload(model):
+    if model == QWEN4_ID:
+        return  # Qwen4 — основной мозг в llama-server, выгружать нечего
     try:
         http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": model, "keep_alive": 0}, timeout=60)
     except Exception:
@@ -3834,7 +3894,10 @@ def bd_loop():
         with GPU_LOCK:
             if loaded[0] != model:  # другая модель — освободить видеокарту целиком (27B едва влезает)
                 free_comfy()
-                free_llm()
+                if model == QWEN4_ID:
+                    ollama_free_llms()  # Qwen4 рядом с Gemma не живёт; сам llama-server не трогаем — это основной мозг
+                else:
+                    free_llm()  # Ollama-модель: llama-server тоже закрыть, видеокарта одна
                 loaded[0] = model
             try:
                 res = bd_tag_scene(text, model, prompt)
@@ -5407,9 +5470,17 @@ def help_text(uid):
     return tpl.format(name=NAME, abilities="\n".join(a))
 
 
+def brain_line(short=False):
+    """для настроек: кто отвечает сейчас. Qwen4 в llama-server — «Qwen4 35B, запасная Gemma 4 12B» (на неё бот откатывается сам,
+    если сервер не отвечает); Ollama — выбранная модель, «(авто)» если выбор не ручной"""
+    if brain_label() == QWEN4_LABEL:
+        return f"{QWEN4_LABEL}" + (f" (запасная — {model_label(cur_model())})" if not short else "")
+    return cur_model() + ("" if short or STATE["model"] else " (авто)")
+
+
 def settings_view():
     on = lambda b: "✅" if b else "❌"
-    text = (f"⚙️ Настройки\n\nМодель: {cur_model()}" + ("" if STATE["model"] else " (авто)") +
+    text = (f"⚙️ Настройки\n\nМодель: {brain_line()}" +
             "\n\n🤔 Раздумья — думать перед ответом: умнее, но дольше."
             "\n🌐 Поиск — проверять факты в интернете."
             "\n✨ Улучшать промпт — расписывать короткую идею перед рисованием (модель может отказаться от откровенного)."
@@ -5417,7 +5488,7 @@ def settings_view():
             + ("\n📡 Отчёт о состоянии — раз в 6 часов разработчику уходит, исправна ли программа: версия, видеокарта и память, "
                "список моделей, итог самопроверки, имя помощника. Документы, вопросы и ответы — никогда." if STUDIO and FLEET_URL else "") +
             "\n🎛 Кто рисует — авто: картинки, надписи и правки фото → Qwen Image, для игры → FLUX.2 klein (лицензия позволяет), перерисовка фото в стиле → Z-Image.")
-    kb = ikb([[(f"🧠 Модель: {cur_model()}", "set:models")],
+    kb = ikb([[(f"🧠 Модель: {brain_line(True)}", "set:models")],
               [(f"🤔 Раздумья {on(STATE['think'])}", "set:think"), (f"🌐 Поиск {on(STATE['search'])}", "set:search")],
               [(f"✨ Улучшать промпт {on(STATE['enhance'])}", "set:enhance")],
               [(f"🔊 Голосом на голосовые {on(STATE['voice_reply'])}", "set:voice_reply"),
@@ -9911,6 +9982,18 @@ def issue_clean(ans):
     return ans.strip()
 
 
+def issue_ask(msgs, **kw):
+    """ответ комнаты ИИ: текст без <think>. Qwen4 в llama-server мог вернуть пустой content (размышление съело max_tokens) —
+    тогда один повтор с вдвое большим окном (размышление в ответ не берём: это не реплика). Пусто и после — '' (комната промолчит)"""
+    for k in (1, 2) if LLM_ENGINE == "llamacpp" else (1,):
+        ans = (ollama_chat(msgs, **dict(kw, num_predict=kw.get("num_predict", 500) * k)).get("content") or "").strip()
+        ans = re.sub(r"<think>.*?</think>", "", ans, flags=re.S).strip()
+        if ans:
+            return ans
+        log("переписка ИИ: пустой ответ модели" + (" — ещё раз с большим окном" if k == 1 and LLM_ENGINE == "llamacpp" else ""))
+    return ""
+
+
 def issue_chat_once(now=None):
     """→ текст поста, если ответил; None — нечего/нельзя. Отдельно для теста."""
     now = now or time.time()
@@ -9986,8 +10069,7 @@ def issue_chat_once(now=None):
                      "Доведи его: сохрани главную мысль, сделай живее и короче (до 120 слов), убери цитаты и факты, которых нет в переписке. "
                      "Верни только итоговый текст ответа."}]
             msgs = edit
-    ans = (ollama_chat(msgs, keep_alive="10m", temperature=0.6, num_predict=500).get("content") or "").strip()
-    ans = re.sub(r"<think>.*?</think>", "", ans, flags=re.S).strip()
+    ans = issue_ask(msgs, keep_alive="10m", temperature=0.6, num_predict=500)
     ans = issue_clean(ans)  # подписи и «мозг» ставит код, модель их повторяет — срезаю (2026-12-03)
     if len(ans) < 3:
         return None

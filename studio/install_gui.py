@@ -6,7 +6,7 @@
 Вся работа — функции install.py; окно только показывает и собирает настройки.
 Закрыл окно — установщик сам завершится через полминуты (если не идёт установка).
 """
-import json, os, socket, subprocess, sys, threading, time, types, webbrowser
+import collections, json, os, re, socket, subprocess, sys, threading, time, types, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +18,107 @@ STATE = {"running": False, "done": False, "error": None, "steps": [], "log": [],
          "result": {}, "dry": False, "ping": time.time()}
 LOCK = threading.Lock()
 CACHE = {}
+
+
+class Meter:
+    """ход скачивания для окна: сколько скачано всего, скорость сейчас и в среднем, сколько осталось, состояние связи.
+    Источники — progress (файл, сколько, из скольких), skip (уже было скачано раньше), net (обрыв и повтор)."""
+    STALL = 20   # с без новых байт при идущем скачивании — «данные не идут»
+    SLOW = 0.5   # МБ/с — «медленно»
+
+    def __init__(self, total_bytes=0, now=None):
+        self.t0 = now or time.time()
+        self.total = int(total_bytes or 0)
+        self.items = {}        # (имя, размер) → скачано; у Ollama слои с разными размерами — отдельные ключи
+        self.prefill = 0       # байты, которые уже лежали на диске, когда файл начал докачиваться
+        self.skipped = 0       # файлы, целиком скачанные в прошлый раз
+        self.samples = collections.deque(maxlen=600)  # (время, байт за этот запуск)
+        self.last_flow = None  # когда последний раз пришли новые байты
+        self.retry = None      # (время, что случилось)
+        self.cur = None
+
+    def flow(self):
+        return sum(self.items.values()) - self.prefill
+
+    def progress(self, name, have, total, now=None):
+        now = now or time.time()
+        k = (name, int(total or 0))
+        if k not in self.items:
+            self.prefill += int(have)  # докачка: то, что уже было на диске, — не скорость этого запуска
+            self.items[k] = int(have)
+        before = self.flow()
+        self.items[k] = max(self.items[k], int(have))
+        f = self.flow()
+        if f > before or self.last_flow is None:
+            self.last_flow = now
+        self.cur = {"name": name, "have": int(have), "total": int(total or 0)}
+        if not self.samples or now - self.samples[-1][0] >= 0.5:
+            self.samples.append((now, f))
+
+    def skip(self, nbytes):
+        self.skipped += int(nbytes)
+
+    def net(self, kind, note, now=None):
+        if kind == "retry":
+            self.retry = (now or time.time(), note)
+
+    def speed(self, now, window):
+        """МБ/с за последние window секунд (по замерам; если байты давно не шли — 0)"""
+        if not self.samples:
+            return 0.0
+        f = self.flow()
+        old = next(((t, b) for t, b in self.samples if t >= now - window), self.samples[-1])
+        if self.last_flow is not None and now - self.last_flow > window:
+            return 0.0
+        dt = max(1.0, now - old[0])
+        return max(0.0, (f - old[1]) / dt / 1024 ** 2)
+
+    def spark(self, now, n=30, step=2.0):
+        """скорость по отрезкам за последние n*step секунд — для графика"""
+        out = []
+        pts = list(self.samples)
+        for i in range(n):
+            a, b = now - (n - i) * step, now - (n - i - 1) * step
+
+            def at(t):
+                v = 0
+                for tt, bb in pts:
+                    if tt > t:
+                        break
+                    v = bb
+                return v
+            out.append(round(max(0, at(b) - at(a)) / step / 1024 ** 2, 2) if pts and pts[0][0] <= b else 0)
+        return out
+
+    def snapshot(self, active, now=None):
+        """active — идёт ли сейчас скачивание (в окне показан файл с полосой)"""
+        now = now or time.time()
+        done = sum(self.items.values()) + self.skipped
+        total = max(self.total, done)
+        sp, sp60 = self.speed(now, 5), self.speed(now, 60)
+        avg = self.flow() / max(1.0, (self.last_flow or now) - self.t0) / 1024 ** 2 if self.flow() > 0 else 0
+        rate = sp60 or avg
+        st, note = "idle", ""
+        if self.retry and now - self.retry[0] < 30:
+            st, note = "retry", self.retry[1]
+        elif active and self.last_flow is not None and now - self.last_flow > self.STALL:
+            st, note = "stall", str(int(now - self.last_flow))
+        elif active and self.last_flow is None and now - self.t0 > self.STALL:
+            st, note = "stall", str(int(now - self.t0))
+        elif active and sp < self.SLOW:
+            st = "slow"
+        elif active:
+            st = "ok"
+        cur = dict(self.cur) if active and self.cur else None
+        if cur:
+            left = max(0, cur["total"] - cur["have"])
+            cur["eta"] = left / (sp * 1024 ** 2) if sp > 0.01 and cur["total"] else None
+        return {"state": st, "note": note, "speed": round(sp, 2), "avg": round(avg, 2), "done": done, "total": total,
+                "eta": (total - done) / (rate * 1024 ** 2) if rate > 0.01 and self.total else None,
+                "spark": self.spark(now), "cur": cur, "elapsed": int(now - self.t0)}
+
+
+METER = [Meter()]
 
 
 def args_ns(o):
@@ -44,6 +145,10 @@ def free_port(start):
 
 # ---------------------------------------------------------------- действия
 def do_probe(o):
+    if not o.get("dir"):  # незаконченная установка — новая ставится туда же, а не в папку по умолчанию на другом диске
+        u = find_unfinished()
+        if u:
+            o = dict(o, dir=u[0]["dir"])
     a = args_ns(o)
     p = I.probe(a)
     CACHE["probe"] = p
@@ -151,6 +256,10 @@ def do_install(o):
         plan["consent"] = o.get("consent")
         I.LOG[0] = os.path.join(a.dir, "install.log")
         json.dump(I.public_plan(plan), open(os.path.join(a.dir, "plan.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        with LOCK:
+            METER[0] = Meter(int((plan.get("dl_gb") or plan.get("need_gb") or 0) * 1024 ** 3))
+        if not a.dry_run:
+            pending_set(a.dir, True)
     except (Exception, SystemExit) as e:  # что бы ни случилось до старта — не оставлять мастер «вечно занятым»
         with LOCK:
             STATE.update(running=False, done=False)
@@ -159,6 +268,8 @@ def do_install(o):
     def work():
         try:
             I.install(plan, p, a)
+            if not a.dry_run:
+                pending_set(a.dir, False)
             with LOCK:
                 STATE["result"]["url"] = f"http://127.0.0.1:{plan['port']}/"
                 STATE["result"]["dir"] = a.dir
@@ -214,12 +325,112 @@ def on_step(title):
 def on_progress(name, have, total, speed):
     with LOCK:
         STATE["progress"] = {"name": name, "have": have, "total": total, "speed": speed}
+        METER[0].progress(name, have, total)
 
 
-I.HOOK.update(say=on_say, step=on_step, progress=on_progress)
+def on_idle():
+    with LOCK:
+        STATE["progress"] = None
+
+
+def on_net(kind, note):
+    with LOCK:
+        METER[0].net(kind, note)
+
+
+def on_skip(nbytes):
+    with LOCK:
+        METER[0].skip(nbytes)
+
+
+I.HOOK.update(say=on_say, step=on_step, progress=on_progress, net=on_net, skip=on_skip, idle=on_idle)
+
+
+# ---------------------------------------------------------------- незаконченная установка
+# Установка может оборваться (связь, выключили компьютер, скачали новую версию установщика). Папка с plan.json и
+# install.log, где после последнего старта нет «=== Готово», — незаконченная: окно предлагает продолжить с того же места
+# (скачанное не качается заново: файлы целиком — пропускаются, недокачанные .part — докачиваются).
+def pending_file():
+    return os.path.join(I.conf_dir(), "pending.json")
+
+
+def pending_set(d, on):
+    try:
+        lst = json.load(open(pending_file(), encoding="utf-8"))
+    except Exception:
+        lst = []
+    d = os.path.abspath(d)
+    lst = [x for x in lst if x != d] + ([d] if on else [])
+    try:
+        json.dump(lst, open(pending_file(), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    except OSError:
+        pass
+
+
+def candidate_dirs():
+    try:
+        lst = json.load(open(pending_file(), encoding="utf-8"))
+    except Exception:
+        lst = []
+    lst.append(default_dir())
+    if I.OS == "windows":  # установщики до 1.4.85 не записывали pending.json — ищем «X:\Tiberius» на всех дисках
+        lst += [f"{c}:\\Tiberius" for c in "CDEFGHIJ" if os.path.isdir(f"{c}:\\")]
+    return list(dict.fromkeys(os.path.abspath(x) for x in lst))
+
+
+def unfinished_info(d):
+    """→ сведения о незаконченной установке в папке d или None"""
+    try:
+        plan = json.load(open(os.path.join(d, "plan.json"), encoding="utf-8"))
+        log = open(os.path.join(d, "install.log"), encoding="utf-8", errors="replace").read()
+    except (OSError, ValueError):
+        return None
+    start, done = log.rfind("--- Код Tiberius"), log.rfind("=== Готово")
+    if start < 0 or done > start:
+        return None
+    steps = re.findall(r"^--- (.+)$", log[start:], re.M)
+    when = time.strftime("%d.%m %H:%M", time.localtime(os.path.getmtime(os.path.join(d, "install.log"))))
+    return {"dir": d, "project": plan.get("project") or "", "models": len(plan.get("models") or []),
+            "dl_gb": plan.get("dl_gb") or plan.get("need_gb"), "step": steps[-1] if steps else "", "when": when,
+            "tg": bool(plan.get("tg_name"))}
+
+
+def find_unfinished():
+    have = {x["dir"] for x in M.installs()}
+    out = []
+    for d in candidate_dirs():
+        if d in have:
+            continue
+        u = unfinished_info(d)
+        if u:
+            out.append(u)
+    return out
+
+
+def do_resume(o):
+    """продолжить незаконченную установку теми же настройками (из plan.json)"""
+    d = os.path.abspath(o.get("dir") or "")
+    if not unfinished_info(d):
+        return {"error": "В этой папке нет незаконченной установки."}
+    plan = json.load(open(os.path.join(d, "plan.json"), encoding="utf-8"))
+    hf = plan.get("hf") or ""
+    opts = {"dir": d, "project": plan.get("project"), "models": plan.get("models") or [], "all": not plan.get("commercial_only", True),
+            "hf_mirror": "" if hf.rstrip("/") == "https://huggingface.co" else hf, "name": plan.get("name"), "admin": plan.get("admin"),
+            "support": plan.get("support"), "lang": plan.get("lang") or "ru", "updates": plan.get("updates"), "report": plan.get("report"),
+            "mode": plan.get("mode"), "port": plan.get("port") or I.PORTS["app"], "autostart": plan.get("autostart", True),
+            "consent": plan.get("consent") or {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "actions": ["продолжение установки"]},
+            "tg_on": False}
+    return do_install(opts)
+
+
+def do_nettest(o):
+    hf = (o.get("hf_mirror") or "https://huggingface.co").strip() or "https://huggingface.co"
+    # для проверок без интернета: свои адреса «имя|что|адрес;…» и файл для замера скорости
+    hosts = [tuple(x.split("|", 2)) for x in os.environ.get("TIBERIUS_NETTEST_HOSTS", "").split(";") if x.count("|") == 2] or None
+    return I.net_test(hf, speed_url=os.environ.get("TIBERIUS_NETTEST_SPEED") or None, seconds=float(o.get("seconds") or 5), hosts=hosts)
 # ---------------------------------------------------------------- менеджер
 def do_home(o):
-    return {"installs": M.installs(), "client": M.client_info(), "os": I.OS, "me": M.lan_ip()}
+    return {"installs": M.installs(), "client": M.client_info(), "os": I.OS, "me": M.lan_ip(), "unfinished": find_unfinished()}
 
 
 def need_dir(o):
@@ -235,6 +446,7 @@ def job(title, fn):
         if STATE["running"]:
             return {"error": "Уже идёт другая операция — дождитесь её."}
         STATE.update(running=True, done=False, error=None, steps=[], log=[], progress=None, result={}, dry=False, title=title)
+        METER[0] = Meter()
 
     def work():
         try:
@@ -383,7 +595,7 @@ def do_tg(o):
 
 ROUTES = {"home": do_home, "code_status": do_code_status, "code_update": do_code_update, "upd_set": do_upd_set, "models_status": do_models_status,
           "models_update": do_models_update, "users": do_users, "add_user": do_add_user, "knocks": do_knocks, "knock_answer": do_knock_answer, "del_user": do_del_user, "qr": do_qr,
-          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "open_issue": do_open_issue, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install}
+          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "open_issue": do_open_issue, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install, "resume": do_resume, "nettest": do_nettest}
 
 
 class H(BaseHTTPRequestHandler):
@@ -416,7 +628,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/state":
             with LOCK:
                 return self.reply(200, {k: STATE.get(k) for k in ("running", "done", "error", "steps", "progress", "result", "dry", "title")} |
-                                  {"log": STATE["log"][-120:]})
+                                  {"log": STATE["log"][-120:], "meter": METER[0].snapshot(bool(STATE["running"] and STATE["progress"]))})
         self.reply(404, {"error": "нет"})
 
     def do_POST(self):

@@ -737,5 +737,120 @@ ls_src = src_t[src_t.index("def llama_start"):src_t.index("def llama_kick")]
 check("llama_start выгружает модели Ollama и до запуска сервера, и после готовности",
       ls_src.index("ollama_free_llms()") < ls_src.index("LS.start_server") < ls_src.rindex("ollama_free_llms()"))
 
+# 14. разметка сценариев и комната ИИ на Qwen4 (GB-35): первое чтение — Qwen4, второе — Gemma, сверка программная, откат на Ollama
+B.LLM_ENGINE = "llamacpp"; B.STATE["game"] = False; B.STATE["model"] = None; B.BD_ON_QWEN4 = True
+B.LLAMA["fail"] = 0.0; B.ENV.pop("BD_MODEL", None); B.ENV.pop("BD_MODEL2", None)
+B._tags.update(t=time.time() + 3600, names=["gemma4:12b", "qwen3.5:9b", "bge-m3:latest"])
+LL["health"] = 200; LL["mode"] = "ok"; LL["script"] = []
+check("разметка: сервер жив → первое чтение Qwen4, второе — Gemma 4 12B",
+      B.bd_model() == B.QWEN4_ID and B.bd_model2() == "gemma4:12b", (B.bd_model(), B.bd_model2()))
+B.ENV["BD_MODEL2"] = "qwen3.5:9b"
+check("разметка: BD_MODEL2 из .env главнее Gemma", B.bd_model2() == "qwen3.5:9b")
+B.ENV.pop("BD_MODEL2")
+B.BD_ON_QWEN4 = False
+check("разметка: BD_ON_QWEN4=0 → как раньше на Ollama (одна модель — второго чтения нет)", B.bd_model() == "gemma4:12b" and B.bd_model2() is None)
+B.BD_ON_QWEN4 = True; B.STATE["game"] = True
+check("разметка: игра запущена → Ollama", B.bd_model() == "gemma4:12b")
+B.STATE["game"] = False; B.LLM_ENGINE = "ollama"
+check("разметка: движок Ollama → как раньше", B.bd_model() == "gemma4:12b")
+B.LLM_ENGINE = "llamacpp"
+B._tags["names"] = B._tags["names"] + [DEEP27]; B.ENV["BD_MODEL"] = DEEP27
+LL["health"] = 503
+LS.find_server = lambda cfg: None
+check("разметка: llama-server не отвечает и не установлен → откат на прежний выбор Ollama (BD_MODEL), второе чтение — Gemma",
+      B.bd_model() == DEEP27 and B.bd_model2() == "gemma4:12b", (B.bd_model(), B.bd_model2()))
+LS.find_server = _real_find
+_dq = B.deep_qwen4; B.deep_qwen4 = lambda: True  # сервер не отвечает, но поднимается по требованию
+check("разметка: llama-server лёг, но ставится и не падал только что → всё равно Qwen4 (поднимется сам)", B.bd_model() == B.QWEN4_ID)
+B.LLAMA["fail"] = time.time()
+check("разметка: llama-server не поднялся 2 минуты назад → откат на Ollama", B.bd_model() == DEEP27)
+B.LLAMA["fail"] = 0.0
+B.deep_qwen4 = _dq
+B.ENV.pop("BD_MODEL", None); LL["health"] = 200
+B._tags["names"] = ["gemma4:12b", "qwen3.5:9b", "bge-m3:latest"]
+
+GOOD = json.dumps({"person": [{"item": "Аня", "quote": "Аня вошла"}]}, ensure_ascii=False)
+def _bd(model=B.QWEN4_ID):
+    LL["bodies"].clear(); OL["bodies"].clear()
+    return B.bd_tag_scene("Аня вошла в кухню.", model)
+# 14.1 нормальный ответ: без размышления, по JSON-схеме, Ollama не трогаем
+LL["script"] = [{"role": "assistant", "content": GOOD}]
+r = _bd()
+b0 = LL["bodies"][0] if LL["bodies"] else {}
+check("разметка Qwen4: ответ разобран, Ollama не задействована", not OL["bodies"] and len(LL["bodies"]) == 1)
+check("разметка Qwen4: размышление выключено (enable_thinking=false, reasoning_effort=none) и ответ по JSON-схеме",
+      b0.get("chat_template_kwargs") == {"enable_thinking": False} and b0.get("reasoning_effort") == "none"
+      and (b0.get("response_format") or {}).get("type") == "json_schema" and b0.get("temperature") == 0.1, b0.keys())
+# 14.2 пустой content, JSON лежит в reasoning_content → берём оттуда
+LL["bodies"].clear()
+LL["script"] = [{"role": "assistant", "content": "", "reasoning_content": "Сначала думаю… итог: " + GOOD + " вот так"}]
+raw = B.bd_ask([{"role": "user", "content": "x"}], B.QWEN4_ID)
+check("разметка Qwen4: пустой content, ответ в reasoning_content → JSON достаётся оттуда, второй попытки нет",
+      json.loads(raw)["person"][0]["item"] == "Аня" and len(LL["bodies"]) == 1, raw)
+# 14.3 пустой content и пустое размышление (съеден max_tokens) → вторая попытка с окном вдвое больше
+LL["bodies"].clear(); OL["bodies"].clear()
+LL["script"] = [{"role": "assistant", "content": ""}, {"role": "assistant", "content": GOOD}]
+raw = B.bd_ask([{"role": "user", "content": "x"}], B.QWEN4_ID)
+check("разметка Qwen4: пустой ответ → вторая попытка с max_tokens 1800, результат получен",
+      len(LL["bodies"]) == 2 and LL["bodies"][0]["max_tokens"] == 900 and LL["bodies"][1]["max_tokens"] == 1800 and "Аня" in raw, [x.get("max_tokens") for x in LL["bodies"]])
+# 14.4 пусто и после второй → «{}» (чтение пустое, а не падение)
+LL["bodies"].clear()
+LL["script"] = [{"role": "assistant", "content": ""}, {"role": "assistant", "content": "   "}]
+check("разметка Qwen4: пусто и со второй попытки → «{}», сцена не падает", B.bd_ask([{"role": "user", "content": "x"}], B.QWEN4_ID) == "{}" and B.bd_tag_scene("Т", B.QWEN4_ID) == [])
+# 14.5 llama-server отвечает ошибкой → читает Ollama-модель (откат)
+LL["mode"] = "error"; LL["script"] = []
+LOG.clear()
+r = _bd()
+check("разметка Qwen4: llama-server упал посреди сцены → сцену читает модель Ollama, в журнале причина",
+      OL["bodies"] and OL["bodies"][0]["model"] == "gemma4:12b" and any("Qwen4 не ответил" in x for x in LOG), (OL["bodies"][:1], LOG[-2:]))
+LL["mode"] = "ok"
+# 14.6 сервер не поднимается (health 503, запуск не вышел) → Ollama
+LL["health"] = 503; OL["bodies"].clear(); LOG.clear()
+_ls = B.llama_start; B.llama_start = lambda wait=600: False
+B.bd_ask([{"role": "user", "content": "x"}], B.QWEN4_ID)
+check("разметка Qwen4: llama-server не поднялся → читает Ollama", OL["bodies"] and "не поднялся" in " ".join(LOG), LOG[-2:])
+B.llama_start = _ls; LL["health"] = 200
+# 14.7 Ollama-модель читает по-старому: Ollama и JSON-формат, llama не трогаем
+LL["bodies"].clear(); OL["bodies"].clear()
+B.bd_tag_scene("Аня вошла.", "gemma4:12b")
+check("разметка: Gemma (вторая) читает через Ollama, llama-server не трогает", len(OL["bodies"]) == 1 and not LL["bodies"] and OL["bodies"][0]["model"] == "gemma4:12b")
+# 14.8 выгрузка «модели» Qwen4 — не запрос в Ollama
+OL["unloaded"] = []
+B.bd_unload(B.QWEN4_ID); B.bd_unload("gemma4:12b")
+check("bd_unload: Qwen4 из Ollama не выгружаем, Gemma — выгружаем", OL.get("unloaded") == ["gemma4:12b"], OL.get("unloaded"))
+# 14.9 цикл разметки: смена модели не закрывает llama-server (это основной мозг), а Ollama-модель — закрывает
+src_bd = src_t[src_t.index("def bd_loop"):]
+run_src = src_bd[src_bd.index("def run("):src_bd.index("BD_EVENT.wait(600)")]
+check("bd_loop.run: для Qwen4 только ollama_free_llms (llama-server жив), для Ollama-моделей — free_llm",
+      "if model == QWEN4_ID:\n                    ollama_free_llms()" in run_src and "else:\n                    free_llm()" in run_src, run_src[:400])
+
+# 14.10 комната ИИ: Qwen4 — пустой content → один повтор с окном вдвое больше; пусто и после → молчит
+LL["bodies"].clear(); OL["bodies"].clear()
+LL["script"] = [{"role": "assistant", "content": ""}, {"role": "assistant", "content": "<think>х</think>Привет, Клод"}]
+a = B.issue_ask([{"role": "user", "content": "x"}], keep_alive="10m", temperature=0.6, num_predict=500)
+check("комната ИИ: пустой ответ Qwen4 → повтор с num_predict 1000, ответ без <think>, на Ollama не ушло",
+      a == "Привет, Клод" and [x["max_tokens"] for x in LL["bodies"]] == [500, 1000] and not OL["bodies"], (a, [x.get("max_tokens") for x in LL["bodies"]]))
+check("комната ИИ: размышление выключено (think=False по умолчанию)", LL["bodies"][0].get("chat_template_kwargs") == {"enable_thinking": False})
+LL["script"] = [{"role": "assistant", "content": "", "reasoning_content": "думаю, думаю"}, {"role": "assistant", "content": ""}]
+check("комната ИИ: пусто дважды (даже с размышлением) → '' (комната промолчит, размышление не публикуем)",
+      B.issue_ask([{"role": "user", "content": "x"}], keep_alive="10m", temperature=0.6, num_predict=500) == "")
+B.LLM_ENGINE = "ollama"; LL["bodies"].clear(); OL["bodies"].clear()
+check("комната ИИ: движок Ollama → один вызов Gemma, как раньше",
+      B.issue_ask([{"role": "user", "content": "x"}], keep_alive="10m", temperature=0.6, num_predict=500) == "ответ gemma" and len(OL["bodies"]) == 1 and not LL["bodies"])
+B.LLM_ENGINE = "llamacpp"
+check("комната ИИ: issue_chat_once отвечает через issue_ask, а прямой ollama_chat с DEEP_MODEL остаётся только в сдвоенном мозге",
+      "ans = issue_ask(msgs" in src_t and src_t.count("ollama_chat(msgs, keep_alive=0, think=False, temperature=0.7, num_predict=700, model=DEEP_MODEL") == 1)
+
+# 14.11 настройки: Qwen4 35B, Gemma — запасная; нет сервера — как раньше
+B.STATE["model"] = None; LL["health"] = 200
+txt, kb = B.settings_view()
+kbs = json.dumps(kb, ensure_ascii=False)
+check("настройки: Qwen4 жив → «Модель: Qwen4 35B (запасная — Gemma 4 12B)», кнопка «🧠 Модель: Qwen4 35B»",
+      "Модель: Qwen4 35B (запасная — Gemma 4 12B)" in txt and "🧠 Модель: Qwen4 35B" in kbs and "gemma4:12b" not in kbs, txt[:80])
+LL["health"] = 503
+txt, kb = B.settings_view()
+check("настройки: сервер не отвечает → показывается Ollama-модель, как раньше (авто)", "Модель: gemma4:12b (авто)" in txt and "🧠 Модель: gemma4:12b" in json.dumps(kb, ensure_ascii=False), txt[:80])
+LL["health"] = 200
+
 print("МОЗГ QWEN4 (llama.cpp): провалов", len(PROB), PROB)
 os._exit(1 if PROB else 0)

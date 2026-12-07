@@ -13,7 +13,7 @@
 Только стандартная библиотека Python 3.9+. Работает на Windows, Linux и macOS.
 Результаты: probe.json, plan.json и install.log в папке проекта.
 """
-import argparse, ctypes, datetime, hashlib, json, os, platform, re, shutil, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
+import argparse, ctypes, datetime, hashlib, json, os, platform, re, shutil, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)  # код Tiberius рядом с папкой studio
@@ -49,7 +49,25 @@ def norm_mode(v):
 
 
 LOG = [None]
-HOOK = {"say": None, "step": None, "progress": None}  # графический установщик подписывается сюда
+HOOK = {"say": None, "step": None, "progress": None, "net": None, "skip": None, "idle": None}  # графический установщик подписывается сюда
+
+
+def net(kind, note=""):
+    """событие связи для окна установки: retry — оборвалось и повторяем; ok — снова пошло"""
+    if HOOK["net"]:
+        HOOK["net"](kind, note)
+
+
+def idle():
+    """скачивание закончилось — дальше распаковка и установка: окно не должно думать, что «данные не идут»"""
+    if HOOK["idle"]:
+        HOOK["idle"]()
+
+
+def skipped(nbytes):
+    """этот файл уже скачан раньше — окно установки засчитывает его в общий объём"""
+    if HOOK["skip"] and nbytes:
+        HOOK["skip"](nbytes)
 
 
 def say(*a):
@@ -87,20 +105,93 @@ PIP_NET = re.compile(r"Read ?timed out|ReadTimeoutError|ConnectTimeoutError|Conn
                      r"getaddrinfo failed|SSLError|hash.{0,40}do(es)? not match", re.I)
 
 
+def run_stream(cmd, timeout, on_line):
+    """как run(), но вывод — по строке в on_line, пока команда идёт (\r тоже считается концом строки). → (код, весь вывод)"""
+    kw = {"creationflags": NOWIN} if NOWIN else {}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, **kw)
+    except OSError as e:
+        return -1, str(e)
+    out, buf = [], b""
+    killer = threading.Timer(timeout, p.kill)
+    killer.start()
+    try:
+        while True:
+            ch = p.stdout.read1(65536) if hasattr(p.stdout, "read1") else p.stdout.read(4096)
+            if not ch:
+                break
+            buf += ch
+            parts = re.split(rb"[\r\n]", buf)
+            buf = parts.pop()
+            for ln in parts:
+                t = ln.decode("utf-8", "replace")
+                if t.strip():
+                    out.append(t)
+                    try:
+                        on_line(t)
+                    except Exception:
+                        pass
+        if buf.strip():
+            out.append(buf.decode("utf-8", "replace"))
+        code = p.wait()
+    finally:
+        killer.cancel()
+    del out[:-400]
+    return code, "\n".join(out)
+
+
+PIP_NET = re.compile(r"Read ?timed out|ReadTimeoutError|ConnectTimeoutError|ConnectionError|Connection (reset|aborted|refused)|"
+                     r"HTTPSConnectionPool|IncompleteRead|ProtocolError|Temporary failure in name resolution|"
+                     r"getaddrinfo failed|SSLError|hash.{0,40}do(es)? not match", re.I)
+
+
+def pip_watch():
+    """разбор вывода pip --progress-bar raw: что качается, сколько из скольких, обрывы → окно установки"""
+    cur = {"name": "", "total": 0}
+
+    def on(line):
+        t = line.strip()
+        m = re.match(r"Downloading (\S+?)(?:\.whl|\.tar\.gz|\.zip)?\s+\(([\d.]+)\s*([kMG]?B)\)", t)
+        if m:
+            parts = m.group(1).rsplit("/", 1)[-1].split("-")
+            cur["name"] = parts[0] + (" " + parts[1] if len(parts) > 1 else "")
+            k = {"B": 1, "kB": 1e3, "MB": 1e6, "GB": 1e9}[m.group(3)]
+            cur["total"] = int(float(m.group(2)) * k)
+            return
+        m = re.match(r"Progress (\d+) of (\d+)", t)
+        if m and HOOK["progress"]:
+            HOOK["progress"](cur["name"] or "пакет Python", int(m.group(1)), int(m.group(2)), 0)
+            if m.group(1) == m.group(2):
+                idle()
+            return
+        if t.startswith(("Installing collected", "Successfully installed")):
+            idle()
+        if "Retrying" in t and PIP_NET.search(t):
+            net("retry", "pypi.org: связь рвётся, pip повторяет сам")
+    return on
+
+
 def pip(py, args, timeout=3600, tries=3, wait=20):
     """pip install с запасом на плохую связь: длинный таймаут и свои повторы pip, а если сеть всё-таки оборвалась —
-    вся команда ещё раз (скачанное лежит в кэше pip и заново не качается). → (код, вывод)"""
-    cmd = [py, "-m", "pip", "install", "--timeout", "60", "--retries", "10", "--disable-pip-version-check"] + list(args)
+    вся команда ещё раз (скачанное лежит в кэше pip и заново не качается). Ход скачивания — в окно установки. → (код, вывод)"""
+    args = [a for a in args if a != "-q"]  # вывод нужен: по нему видно, что и сколько качается
+    base = [py, "-m", "pip", "install", "--timeout", "60", "--retries", "10", "--disable-pip-version-check"]
+    bar = ["--progress-bar", "raw"]
     for n in range(1, tries + 1):
-        c, o = run(cmd, timeout=timeout)
+        c, o = run_stream(base + bar + list(args), timeout, pip_watch())
+        if c and bar and re.search(r"invalid choice: 'raw'|no such option.*progress", o or "", re.I):
+            bar = []  # старый pip без «raw» — ставим без показа хода
+            c, o = run_stream(base + list(args), timeout, pip_watch())
         if not c or n == tries or not PIP_NET.search(o or ""):
             if c and PIP_NET.search(o or ""):
                 o = ("связь с сервером пакетов Python (pypi.org) рвётся — проверь интернет и запусти установку ещё раз, "
-                     "скачанное заново не качается. Подробности: " + o[-400:])
+                     "скачанное заново не качается. Не помогает — запусти установщик от имени администратора: антивирус или брандмауэр "
+                     "иногда не пускают программу в сеть. Подробности: " + o[-400:])
             return c, o
+        net("retry", f"pypi.org: связь оборвалась, повтор {n}/{tries - 1} через {wait} с")
         say(f"    связь оборвалась, повтор {n}/{tries - 1} через {wait} с")
         time.sleep(wait)
-
 
 def gb(n):
     return round(n / 1024 ** 3, 1)
@@ -206,6 +297,67 @@ def http_ok(url, timeout=6):
         return e.code < 500
     except Exception:
         return False
+
+
+
+def net_hosts(hf_base="https://huggingface.co"):
+    """откуда установщик качает — для проверки связи перед стартом: (имя, что оттуда, адрес)"""
+    return [("Hugging Face", "модели картинок и голоса", hf_base.rstrip("/") + "/api/models?limit=1"),
+            ("Ollama", "языковые модели", "https://registry.ollama.ai/v2/"),
+            ("PyPI", "пакеты Python", "https://pypi.org/simple/pip/"),
+            ("PyTorch", "PyTorch для видеокарты", TORCH_CUDA + "/"),
+            ("GitHub", "ComfyUI и программы", "https://github.com")]
+
+
+def ping(url, timeout=8):
+    """отвечает ли сервер и за сколько мс (любой HTTP-ответ, даже 401/404, — значит, связь есть). → мс или None"""
+    t = time.time()
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "tiberius-installer"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            r.read(1)
+    except urllib.error.HTTPError as e:
+        if e.code >= 500:
+            return None
+    except Exception:
+        return None
+    return int((time.time() - t) * 1000)
+
+
+def speed_test(url, seconds=5.0, timeout=10):
+    """скорость скачивания: тянем кусок большого файла seconds секунд. → МБ/с или None"""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "tiberius-installer", "Range": "bytes=0-524287999"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            got, t0 = 0, time.time()
+            while time.time() - t0 < seconds:
+                ch = r.read(1 << 18)
+                if not ch:
+                    break
+                got += len(ch)
+            dt = max(0.2, time.time() - t0)
+        return round(got / dt / 1024 ** 2, 2) if got else None
+    except Exception:
+        return None
+
+
+def net_test(hf_base="https://huggingface.co", speed_url=None, seconds=5.0, hosts=None):
+    """проверка связи перед установкой: какие серверы отвечают и с какой скоростью качается"""
+    hosts = hosts or net_hosts(hf_base)
+    res = [None] * len(hosts)
+
+    def one(i, h):
+        res[i] = {"name": h[0], "what": h[1], "ms": ping(h[2])}
+    th = [threading.Thread(target=one, args=(i, h), daemon=True) for i, h in enumerate(hosts)]
+    [t.start() for t in th]
+    [t.join(15) for t in th]
+    res = [r or {"name": h[0], "what": h[1], "ms": None} for r, h in zip(res, hosts)]
+    if speed_url is None:
+        cat = load_catalog()
+        f = next((m["files"][0]["url"] for m in cat if m.get("files")), None)
+        speed_url = f.replace("https://huggingface.co", hf_base.rstrip("/"), 1) if f else None
+    mbs = speed_test(speed_url, seconds) if speed_url else None
+    return {"hosts": res, "mbs": mbs, "ok": all(r["ms"] is not None for r in res)}
 
 
 def find_ollama():
@@ -380,7 +532,7 @@ def make_plan(p, args):
     tdisk = next((d for d in p["disks"] if d["target"]), None)
     plan = {
         "project": args.project, "dir": args.dir, "os": OS, "commercial_only": not allow_nc,
-        "models": pick, "skipped": skipped, "need_gb": need_gb(pick, by),
+        "models": pick, "skipped": skipped, "need_gb": need_gb(pick, by), "dl_gb": need_gb(pick, by, programs=4.0),
         "free_gb": tdisk["free_gb"] if tdisk else None,
         "nc": [m for m in pick if by[m].get("commercial") is False],
         "verify": [m for m in pick if by[m].get("commercial") == "verify"],
@@ -399,10 +551,11 @@ def public_plan(plan):
     return {k: v for k, v in plan.items() if k not in ("tg_token", "owner_code")}
 
 
-def need_gb(ids, by):
-    """место: общие файлы (энкодеры, VAE) считаются один раз; +12 ГБ — ComfyUI, torch, программы"""
+def need_gb(ids, by, programs=12.0):
+    """место: общие файлы (энкодеры, VAE) считаются один раз; +12 ГБ — ComfyUI, torch, программы.
+    programs=4 — сколько из этого надо СКАЧАТЬ (torch ~3 ГБ в сжатом виде, остальное мелочи)"""
     files = {}
-    total = 12.0 if any(by[m].get("files") for m in ids) else 1.0  # ComfyUI + PyTorch нужны только картинкам и видео
+    total = programs if any(by[m].get("files") for m in ids) else 1.0  # ComfyUI + PyTorch нужны только картинкам и видео
     for mid in ids:
         m = by[mid]
         if m.get("files"):
@@ -551,6 +704,7 @@ def download(url, dst, dry, sha256=None):
     if os.path.exists(dst) and os.path.getsize(dst) > 0:
         if not sha256 or dry or sha256_file(dst) == sha256:
             say(f"    уже есть {os.path.basename(dst)}")
+            skipped(os.path.getsize(dst))
             return
         say(f"    {os.path.basename(dst)} лежит битый — качаю заново")
         os.remove(dst)
@@ -586,7 +740,7 @@ def _download_one(url, dst, attempts=30):
                 if have and r.status != 206:
                     have = 0  # сервер не умеет докачку — сначала
                 total = have + int(r.headers.get("Content-Length") or 0)
-                t0, last = time.time(), 0
+                t0, last, shown, start = time.time(), 0, 0, have
                 with open(part, "ab" if have else "wb") as f:
                     while True:
                         chunk = r.read(1 << 20)
@@ -594,16 +748,20 @@ def _download_one(url, dst, attempts=30):
                             break
                         f.write(chunk)
                         have += len(chunk)
-                        if time.time() - last > 5:
-                            last = time.time()
-                            speed = (have / 1024 ** 2) / max(1, time.time() - t0)
-                            print(f"\r    {os.path.basename(dst)}: {gb(have)} / {gb(total)} ГБ, {speed:.0f} МБ/с   ", end="", flush=True)
+                        now = time.time()
+                        if now - last >= 1:
+                            last = now
+                            speed = ((have - start) / 1024 ** 2) / max(1, now - t0)
                             if HOOK["progress"]:
                                 HOOK["progress"](os.path.basename(dst), have, total, speed)
+                            if now - shown >= 5:
+                                shown = now
+                                print(f"\r    {os.path.basename(dst)}: {gb(have)} / {gb(total)} ГБ, {speed:.0f} МБ/с   ", end="", flush=True)
             print()
             if total and os.path.getsize(part) != total:
                 raise RuntimeError(f"размер не сошёлся: {os.path.getsize(part)} из {total}")
             os.replace(part, dst)
+            idle()
             say(f"    скачал {os.path.basename(dst)} ({gb(os.path.getsize(dst))} ГБ)")
             return
         except urllib.error.HTTPError as e:
@@ -614,9 +772,11 @@ def _download_one(url, dst, attempts=30):
             if e.code in (401, 403, 404, 410, 451):  # такого файла тут нет или доступ закрыт — повторять бессмысленно
                 raise RuntimeError(f"{url.split('/')[2]} ответил {e.code}")
             say(f"\n    обрыв ({e}), повтор {attempt}/{attempts} через 10 с")
+            net("retry", f"{url.split('/')[2]}: обрыв, повтор {attempt}/{attempts} через 10 с")
             time.sleep(10)
         except Exception as e:
             say(f"\n    обрыв ({e}), повтор {attempt}/{attempts} через 10 с")
+            net("retry", f"{url.split('/')[2]}: обрыв, повтор {attempt}/{attempts} через 10 с")
             time.sleep(10)
     raise RuntimeError(f"не скачалось: {url}")
 
@@ -670,10 +830,11 @@ def ensure_ollama_running(dry):
     raise RuntimeError("Ollama не запускается")
 
 
-def pull_ollama(tag, dry, force=False):
+def pull_ollama(tag, dry, force=False, size_gb=0):
     have = probe_software("")["ollama_models"] if port_busy(PORTS["ollama"]) else []
     if not force and any(n == tag or n.startswith(tag + ":") or n == tag + ":latest" for n in have or []):
         say(f"    уже есть {tag}")
+        skipped(int(size_gb * 1024 ** 3))
         return
     if dry:
         say(f"    скачал бы модель Ollama {tag}")
@@ -686,12 +847,15 @@ def pull_ollama(tag, dry, force=False):
         line = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|[\u2800-\u28ff]", "", line).strip()
         if line and line != last and (time.time() - t > 3 or "success" in line):
             print("\r    " + line[-90:].ljust(90), end="", flush=True)
+            if re.search(r"timeout|connection|reset|EOF|retry", line, re.I):
+                net("retry", "реестр Ollama: " + line[-80:])
             m = re.search(r"(\d+)%.*?([\d.]+)\s*([GM])B\s*/\s*([\d.]+)\s*([GM])B", line)
             if m and HOOK["progress"]:
                 k = lambda v, u: float(v) * (1024 ** 3 if u == "G" else 1024 ** 2)
                 HOOK["progress"](tag, k(m.group(2), m.group(3)), k(m.group(4), m.group(5)), 0)
             last, t = line, time.time()
     print()
+    idle()
     if p.wait():
         raise RuntimeError(f"ollama pull {tag} не удался: {last}")
 
@@ -718,7 +882,7 @@ def get_ollama_model(m, plan, dry):
     тот же файл GGUF с Hugging Face или его зеркала и импорт в Ollama под тем же именем"""
     tag = m["ollama"]
     try:
-        pull_ollama(tag, dry)
+        pull_ollama(tag, dry, size_gb=m.get("size_gb") or 0)
         return
     except RuntimeError as e:
         if not m.get("gguf"):

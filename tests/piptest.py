@@ -16,16 +16,16 @@ I.time.sleep = lambda s: None
 
 def fake(answers):
     calls = []
-    def run(cmd, timeout=30, **kw):
+    def run(cmd, timeout=30, on_line=None, **kw):
         calls.append(cmd)
         return answers[min(len(calls), len(answers)) - 1]
-    I.run = run
+    I.run_stream = run
     return calls
 
 calls = fake([(1, TIMEOUT), (0, "ok")])
 c, o = I.pip("py", ["-r", "req.txt"])
 check("обрыв, потом успех → успех", c == 0 and len(calls) == 2, (c, len(calls)))
-check("pip с длинным таймаутом и своими повторами", all(x in calls[0] for x in ("--timeout", "--retries")) and calls[0][-2:] == ["-r", "req.txt"], calls[0])
+check("pip с длинным таймаутом, своими повторами и показом хода", all(x in calls[0] for x in ("--timeout", "--retries", "raw")) and calls[0][-2:] == ["-r", "req.txt"], calls[0])
 check("пользователь видит «повтор»", any("повтор 1/2" in x for x in said), said)
 
 calls = fake([(1, TIMEOUT)])
