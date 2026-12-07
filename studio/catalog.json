@@ -1546,12 +1546,12 @@
    "q": 2
   },
   {
-   "id": "gigaam-v3",
+   "id": "gigaam-v4",
    "kind": "stt",
-   "title": "GigaAM v3 (Сбер)",
-   "use": "расшифровка речи: читки, интервью, черновой звук",
-   "size_gb": 0.9,
-   "vram_gb": 2,
+   "title": "GigaAM v4 (Сбер)",
+   "use": "расшифровка речи: голосовые, читки, интервью, черновой звук",
+   "size_gb": 0.5,
+   "vram_gb": 1,
    "license": "MIT",
    "commercial": true,
    "platforms": [
@@ -1560,13 +1560,16 @@
     "mac"
    ],
    "pros": [
-    "самая точная расшифровка русской речи",
+    "точнее Whisper на русской речи, особенно издалека и в шуме",
+    "сразу с пунктуацией и заглавными",
     "можно в коммерческом проекте"
    ],
-   "cons": [],
+   "cons": [
+    "включается вручную: pip install gigaam в окружение голоса и STT_ENGINE=gigaam в .env (откат — STT_ENGINE=whisper)"
+   ],
    "integration": "manual",
-   "source": "https://huggingface.co/ai-sage/GigaAM-v3",
-   "tech": "GigaAM v3 (Сбер)",
+   "source": "https://huggingface.co/ai-sage/GigaAM-v4",
+   "tech": "GigaAM v4 RNN-T (Сбер)",
    "tested": false,
    "q": 5
   },

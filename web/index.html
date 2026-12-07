@@ -179,6 +179,41 @@ footer { background: var(--bg); padding: 0 0 calc(env(safe-area-inset-bottom) + 
 #roomForm { display: flex; gap: 8px; padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); border-top: 1px solid var(--line); }
 #roomInput { flex: 1; min-height: 42px; max-height: 140px; resize: none; border-radius: 14px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); padding: 10px 12px; font: inherit; }
 #roomSend { border: 0; border-radius: 14px; padding: 0 16px; background: var(--text); color: var(--bg); font-weight: 600; }
+/* приборы (2026-12-06): скорость ответов, мозг, видеокарта и карточка для скрина — только у хозяина */
+.pribory, .prbcard { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
+.prbcard { z-index: 10; background: rgba(0,0,0,.9); }
+.pribory.open, .prbcard.open { display: block; }
+#prbBody { overflow: auto; padding: 10px 14px 18px; }
+.prb-brain { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
+.prb-brain b { color: var(--text); font-weight: 600; font-size: 15px; }
+.prb-chip { border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 10px; }
+.prb-chip.llama { color: #7cc9a0; border-color: #2d4a3b; } .prb-chip.ollama { color: #b69cff; border-color: #3d3456; }
+.prb-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.prb-tile { border: 1px solid var(--line-2); border-radius: 18px; padding: 14px 14px 12px; background: var(--bg); }
+.prb-tile.big { grid-column: 1 / -1; padding: 18px 16px 14px; }
+.prb-tile .v { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.prb-tile.big .v { font-size: 64px; color: #7cc9a0; }
+.prb-tile.big.ollama .v { color: #b69cff; }
+.prb-tile .l { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.prb-tile.flash { animation: prbf 1.2s ease-out; }
+@keyframes prbf { from { border-color: var(--text); } to { border-color: var(--line-2); } }
+.prb-sec { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 16px 2px 6px; }
+.prb-rows { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.prb-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; font-size: 13.5px; border-top: 1px solid var(--line); }
+.prb-row:first-child { border-top: 0; }
+.prb-row span:first-child { color: var(--muted); } .prb-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.prb-bar { height: 6px; border-radius: 3px; background: var(--line-2); margin: 0 12px 10px; overflow: hidden; }
+.prb-bar i { display: block; height: 100%; background: var(--soft); border-radius: 3px; }
+.prb-bar i.hot { background: var(--danger); }
+.prb-chart { display: block; width: 100%; height: 150px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.prb-legend { display: flex; gap: 14px; justify-content: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.prb-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.prb-cardbtn { display: block; width: 100%; min-height: 48px; margin-top: 16px; border: 0; border-radius: 999px; background: var(--accent-2); color: var(--on); font: inherit; font-weight: 600; }
+.prbcard .in { position: absolute; inset: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+#prbCardImg { max-width: 100%; max-height: calc(100% - 70px); border-radius: 18px; border: 1px solid var(--line-2); }
+.prbcard .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.prbcard .acts a, .prbcard .acts button { min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--text); font: inherit; font-size: 14px; text-decoration: none; }
+.prbcard .acts .main { background: var(--accent-2); color: var(--on); border-color: transparent; font-weight: 600; }
 /* схема клиентов (только у администратора-разработчика) */
 .fleet { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
 .fleet.open { display: block; }
@@ -386,6 +421,7 @@ html:not(.chat) .drawer { display: none !important; }
   <div class="sh">Действия</div><div class="grid" id="sheetGrid"></div>
   <a class="quiet" id="sheetWork" href="work.html" hidden style="display:block;padding:12px;text-align:center;color:var(--soft);text-decoration:none;border:1px solid var(--line);border-radius:14px">Разбор сценария — сцены, разметка, источники</a>
   <button class="quiet" id="sheetRoom" hidden>Комната ИИ</button>
+  <button class="quiet" id="sheetStats" hidden>Приборы — скорость и видеокарта</button>
   <button class="quiet" id="sheetChats">Разговоры</button>
   <button class="quiet" id="sheetLogout">Выйти на этом устройстве</button>
 </div></div>
@@ -404,6 +440,14 @@ html:not(.chat) .drawer { display: none !important; }
 <div class="fleet" id="fleet"><div class="fl-in" role="dialog" aria-label="Клиенты">
   <div class="fl-head"><span class="t">Клиенты</span><button id="fleetR" aria-label="Обновить" title="Обновить">↻</button><button id="fleetX" aria-label="Закрыть">✕</button></div>
   <div id="fleetBody"></div>
+</div></div>
+<div class="pribory" id="pribory"><div class="fl-in" role="dialog" aria-label="Приборы">
+  <div class="fl-head"><span class="t">Приборы</span><button id="prbR" aria-label="Обновить" title="Обновить">↻</button><button id="prbX" aria-label="Закрыть">✕</button></div>
+  <div id="prbBody"></div>
+</div></div>
+<div class="prbcard" id="prbCard" role="dialog" aria-label="Карточка для скрина"><div class="in">
+  <img id="prbCardImg" alt="Карточка для скрина">
+  <div class="acts"><a class="main" id="prbDl" download="tiberius-pribory.png" href="#">Скачать PNG</a><button id="prbShare" hidden>Поделиться</button><button id="prbCardX">Закрыть</button></div>
 </div></div>
 <div class="viewer" id="viewer"><img id="vImg" alt=""><div class="hint">Долгое нажатие — сохранить · нажми, чтобы закрыть</div></div>
 
@@ -595,8 +639,16 @@ function bubble(ev) {
   text = noEmoji(text);
   return `<div class="b">${linkify(text)}${live ? '<span class="caret"></span>' : ""}${kbHtml(ev.kb, ev.id)}</div>`;
 }
+function setLang(l, t) {  // выбрали язык (/lang): страница перезагрузится на нём; русский — как раньше
+  if (t) { if (t <= +(store.get("tib.langt") || 0)) return; store.set("tib.langt", t); }
+  if (!l || l === (window.TI_LANG || "ru") || sessionStorage.getItem("tib.langtry") === l) return;
+  sessionStorage.setItem("tib.langtry", l);
+  document.cookie = "tlang=" + l + "; path=/; max-age=31536000; SameSite=Lax";
+  location.replace(location.pathname + "?lang=" + l + location.hash);
+}
 function render(ev, persist = true) {
   if (ev.type === "talk") { talkEvent(ev); return; }
+  if (ev.type === "lang") { setLang(ev.lang, ev.t); return; }
   if (T.on && ev.type === "msg" && /^🎤/.test(ev.text || "")) $("talkHeard").textContent = ev.text.replace(/^🎤\s*/, "");
   const log = $("log");
   if (ev.type === "menu") { menu = ev.rows.flat(); store.set("tib.menu", menu); drawChips(); return; }
@@ -851,6 +903,134 @@ function fleetCard(x) {
 $("fleetBody").addEventListener("click", e => { const g = e.target.closest(".nd"); if (g) { FLSEL = g.dataset.id; drawFleet(); } });
 $("fleetX").addEventListener("click", () => $("fleet").classList.remove("open"));
 $("fleetR").addEventListener("click", openFleet);
+
+// ---------- приборы: скорость ответов, мозг, видеокарта, карточка для скрина (только хозяин) ----------
+const PRBC = { "llama.cpp": "#7cc9a0", ollama: "#b69cff" };
+let PRB = null, PRBT = null, PRBN = -1;
+const TT = s => (window.TI_TR ? window.TI_TR(s) : s);
+const fmtT = v => !v ? "—" : v >= 100 ? String(Math.round(v)) : v.toFixed(1);
+const fmtS = v => v > 0 ? v.toFixed(1) : "—";
+const fmtN = v => (v || v === 0) && v !== null ? String(v) : "—";
+async function openPribory() {
+  $("pribory").classList.add("open");
+  if (!PRB) $("prbBody").innerHTML = '<div class="fl-note">Загружаю приборы…</div>';
+  await loadPribory();
+  clearInterval(PRBT); PRBT = setInterval(() => $("pribory").classList.contains("open") ? loadPribory() : clearInterval(PRBT), 3000);  // новые ответы — сами
+}
+function closePribory() { $("pribory").classList.remove("open"); clearInterval(PRBT); }
+async function loadPribory() {
+  try { PRB = await api("api/stats"); drawPribory(); }
+  catch (e) { if (!PRB) $("prbBody").innerHTML = `<div class="fl-note">${esc(e.message || "Не загрузилось")}</div>`; }
+}
+function prbRow(k, v) { return `<div class="prb-row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`; }
+function prbBar(used, total) {
+  if (!(total > 0) || used === null || used === undefined) return "";
+  const p = Math.min(100, Math.round(used / total * 100));
+  return `<div class="prb-bar"><i class="${p >= 92 ? "hot" : ""}" style="width:${p}%"></i></div>`;
+}
+function prbChart(hist) {
+  const W = 600, H = 150, P = 14, xs = hist.filter(r => r.gen_tps > 0);
+  if (!xs.length) return "";
+  const mx = Math.max(...xs.map(r => r.gen_tps)) * 1.15 || 1, n = xs.length;
+  const X = i => n === 1 ? W / 2 : P + i * (W - 2 * P) / (n - 1), Y = v => H - P - v / mx * (H - 2 * P);
+  const line = xs.map((r, i) => `${X(i).toFixed(1)},${Y(r.gen_tps).toFixed(1)}`).join(" ");
+  const dots = xs.map((r, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(r.gen_tps).toFixed(1)}" r="4" fill="${PRBC[r.engine] || "#ededee"}"><title>${esc(r.model)}: ${fmtT(r.gen_tps)}</title></circle>`).join("");
+  return `<svg class="prb-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="График скорости"><polyline points="${line}" fill="none" stroke="#5f5f65" stroke-width="2"/>${dots}`
+    + `<text x="${W - P}" y="${P + 10}" text-anchor="end" fill="#8b8b91" font-size="12">${fmtT(mx / 1.15)}</text></svg>`;
+}
+function drawPribory() {
+  const d = PRB, r = d.last, h = d.hw || {}, b = d.brain || {}, eng = (r && r.engine) || b.engine;
+  const fresh = PRBN !== -1 && PRBN !== d.count; PRBN = d.count;
+  const chip = e => `<span class="prb-chip ${e === "llama.cpp" ? "llama" : "ollama"}">${esc(e)}</span>`;
+  let html = `<div class="prb-brain"><b>${esc((r && r.model) || b.model || "—")}</b>${chip(eng || "ollama")}`
+    + (r && r.engine !== b.engine ? `<span>· сейчас главный: ${esc(b.model)}</span>` : "") + `</div>`;
+  if (!r) html += '<div class="fl-note">Замеров пока нет — задай вопрос, и цифры появятся сами.</div>';
+  const f = fresh ? " flash" : "";
+  html += `<div class="prb-tiles"><div class="prb-tile big ${eng === "llama.cpp" ? "" : "ollama"}${f}"><div class="v" id="prbGen">${fmtT(r && r.gen_tps)}</div><div class="l">ток/с — скорость ответа</div></div>`
+    + `<div class="prb-tile${f}"><div class="v" id="prbPrompt">${fmtT(r && r.prompt_tps)}</div><div class="l">ток/с — чтение запроса</div></div>`
+    + `<div class="prb-tile${f}"><div class="v" id="prbTtft">${fmtS(r && r.ttft)}</div><div class="l">с до первого слова</div></div></div>`;
+  html += '<div class="prb-sec">Последний ответ</div><div class="prb-rows">'
+    + prbRow("Движок", eng || "—") + prbRow("Окно контекста, токенов", fmtN((r && r.ctx) || b.ctx))
+    + prbRow("Токенов в ответе", fmtN(r && r.gen_tokens)) + prbRow("Токенов в запросе", fmtN(r && r.prompt_tokens))
+    + prbRow("Весь ответ, с", fmtS(r && r.total)) + prbRow("В среднем за последние ответы, ток/с", fmtT(d.avg_tps)) + '</div>';
+  html += '<div class="prb-sec">Железо</div><div class="prb-rows">';
+  if (h.name) {
+    html += prbRow("Видеокарта", h.name) + prbRow("Видеопамять, ГБ", `${fmtN(h.vram_used_gb)} / ${fmtN(h.vram_total_gb)}`) + prbBar(h.vram_used_gb, h.vram_total_gb)
+      + prbRow("Загрузка видеокарты, %", fmtN(h.util)) + prbRow("Температура, °C", fmtN(h.temp)) + (h.power_w ? prbRow("Питание, Вт", fmtN(Math.round(h.power_w))) : "");
+  } else html += prbRow("Видеокарта", "нет данных (nvidia-smi не найден)");
+  if (h.ram_total_gb) html += prbRow("Оперативка, ГБ", `${fmtN(h.ram_used_gb)} / ${fmtN(h.ram_total_gb)}`) + prbBar(h.ram_used_gb, h.ram_total_gb);
+  html += '</div>';
+  const hist = d.hist || [];
+  if (hist.length) html += '<div class="prb-sec">Скорость ответа, последние ответы</div>' + prbChart(hist)
+    + `<div class="prb-legend"><span><i style="background:${PRBC["llama.cpp"]}"></i>llama.cpp</span><span><i style="background:${PRBC.ollama}"></i>Ollama</span></div>`;
+  html += `<button class="prb-cardbtn" id="prbCardBtn"${r ? "" : " disabled"}>Карточка для скрина</button>`;
+  const body = $("prbBody"), top = body.scrollTop;
+  body.innerHTML = html; body.scrollTop = top;
+}
+function rrect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+async function prbDraw(d) {
+  const r = d.last || {}, h = d.hw || {}, acc = PRBC[r.engine] || "#ededee", F = '"Onest", sans-serif';
+  try { await Promise.all([document.fonts.load(`700 200px ${F}`), document.fonts.load(`400 30px ${F}`)]); } catch {}
+  const icon = await new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = "apple-touch-icon.png"; });
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H);
+  const g = x.createRadialGradient(W * 0.85, 120, 20, W * 0.85, 120, 820); g.addColorStop(0, acc + "33"); g.addColorStop(1, "#0b0b0c00");
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.textBaseline = "alphabetic";
+  if (icon) { x.save(); rrect(x, 80, 70, 96, 96, 24); x.clip(); x.drawImage(icon, 80, 70, 96, 96); x.restore(); }
+  x.fillStyle = "#ededee"; x.font = `700 54px ${F}`; x.fillText(d.name || TT("Тиберий"), 200, 118);
+  x.fillStyle = "#8b8b91"; x.font = `400 30px ${F}`; x.fillText(TT("локальный ИИ · без облака"), 200, 160);
+  const big = fmtT(r.gen_tps);
+  x.fillStyle = "#ededee"; x.font = `700 300px ${F}`; x.fillText(big, 72, 520);
+  const bw = x.measureText(big).width;
+  x.fillStyle = acc; x.font = `600 72px ${F}`; x.fillText(TT("ток/с"), 72 + bw + 24, 520);
+  x.fillStyle = "#8b8b91"; x.font = `400 36px ${F}`; x.fillText(TT("скорость ответа"), 80, 590);
+  [[fmtT(r.prompt_tps), TT("ток/с"), TT("чтение запроса")], [fmtS(r.ttft), TT("с"), TT("до первого слова")]].forEach(([v, u, l], i) => {
+    const X0 = 80 + i * 470;
+    rrect(x, X0, 650, 450, 210, 32); x.fillStyle = "#111113"; x.fill(); x.strokeStyle = "#2a2a2e"; x.lineWidth = 2; x.stroke();
+    x.fillStyle = "#ededee"; x.font = `700 96px ${F}`; x.fillText(v, X0 + 36, 770);
+    const vw = x.measureText(v).width; x.fillStyle = acc; x.font = `600 40px ${F}`; x.fillText(u, X0 + 36 + vw + 14, 770);
+    x.fillStyle = "#8b8b91"; x.font = `400 30px ${F}`; x.fillText(l, X0 + 36, 822);
+  });
+  const xs = (d.hist || []).filter(q => q.gen_tps > 0);
+  rrect(x, 80, 890, 920, 240, 32); x.fillStyle = "#111113"; x.fill(); x.strokeStyle = "#2a2a2e"; x.stroke();
+  x.fillStyle = "#8b8b91"; x.font = `400 26px ${F}`; x.fillText(TT("скорость, последние ответы"), 116, 936);
+  if (xs.length) {
+    const mx = Math.max(...xs.map(q => q.gen_tps)) * 1.15, n = xs.length, L = 116, R = 964, T = 960, B = 1100;
+    const PX = i => n === 1 ? (L + R) / 2 : L + i * (R - L) / (n - 1), PY = v => B - v / mx * (B - T);
+    const gr = x.createLinearGradient(0, T, 0, B); gr.addColorStop(0, acc + "55"); gr.addColorStop(1, acc + "00");
+    x.beginPath(); xs.forEach((q, i) => i ? x.lineTo(PX(i), PY(q.gen_tps)) : x.moveTo(PX(i), PY(q.gen_tps)));
+    x.lineTo(PX(n - 1), B); x.lineTo(PX(0), B); x.closePath(); x.fillStyle = gr; x.fill();
+    x.beginPath(); xs.forEach((q, i) => i ? x.lineTo(PX(i), PY(q.gen_tps)) : x.moveTo(PX(i), PY(q.gen_tps)));
+    x.strokeStyle = acc; x.lineWidth = 4; x.lineJoin = "round"; x.stroke();
+    xs.forEach((q, i) => { x.beginPath(); x.arc(PX(i), PY(q.gen_tps), 6, 0, 7); x.fillStyle = PRBC[q.engine] || acc; x.fill(); });
+  }
+  x.fillStyle = "#e2e2e4"; x.font = `600 34px ${F}`;
+  x.fillText([r.model, r.engine, r.ctx ? Math.round(r.ctx / 1024) + "K" : ""].filter(Boolean).join("  ·  "), 80, 1200);
+  const hw = [h.name, h.vram_total_gb ? `${fmtN(h.vram_used_gb)}/${fmtN(h.vram_total_gb)} ${TT("ГБ")}` : "", h.temp !== null && h.temp !== undefined ? `${h.temp}°C` : ""].filter(Boolean).join("  ·  ");
+  x.fillStyle = "#8b8b91"; x.font = `400 30px ${F}`; if (hw) x.fillText(hw, 80, 1248);
+  x.fillStyle = "#5f5f65"; x.font = `400 26px ${F}`;
+  x.fillText(new Date((r.t || Date.now() / 1000) * 1000).toLocaleString(window.TI_LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }), 80, 1300);
+  x.textAlign = "right"; x.fillText(TT("работает на своём железе"), W - 80, 1300);
+  return c;
+}
+async function prbCard() {
+  if (!PRB || !PRB.last) return;
+  const c = await prbDraw(PRB), url = c.toDataURL("image/png");
+  $("prbCardImg").src = url; $("prbDl").href = url;
+  $("prbCard").classList.add("open");
+  c.toBlob(b => { PRB_FILE = b ? new File([b], "tiberius-pribory.png", { type: "image/png" }) : null;
+    $("prbShare").hidden = !(PRB_FILE && navigator.canShare && navigator.canShare({ files: [PRB_FILE] })); }, "image/png");
+}
+let PRB_FILE = null;
+$("prbShare").addEventListener("click", () => { if (PRB_FILE) navigator.share({ files: [PRB_FILE] }).catch(() => {}); });
+$("prbCardX").addEventListener("click", () => $("prbCard").classList.remove("open"));
+$("prbBody").addEventListener("click", e => { if (e.target.closest("#prbCardBtn")) prbCard(); });
+$("prbX").addEventListener("click", closePribory);
+$("prbR").addEventListener("click", loadPribory);
+$("sheetStats").addEventListener("click", () => { closeSheet(); openPribory(); });
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if ($("prbCard").classList.contains("open")) $("prbCard").classList.remove("open"); else if ($("pribory").classList.contains("open")) closePribory(); });
 $("fleet").addEventListener("click", e => { if (e.target.id === "fleet") $("fleet").classList.remove("open"); });
 function sysMsg(t) { const d = document.createElement("div"); d.className = "sys"; d.textContent = t; $("log").appendChild(d); toBottom(true); }
 
@@ -1234,10 +1414,12 @@ async function start() {
   if (wide()) loadChats();
   try {
     const me = await api("api/me");
+    setLang(me.lang);
     $("botName").textContent = me.bot || "Тиберий";
     $("talkBtn").hidden = !me.talk;
     $("sheetWork").hidden = !me.work;
     $("sheetRoom").hidden = !me.room;
+    $("sheetStats").hidden = !me.stats;
     if (ME_ROOM !== !!me.room) { ME_ROOM = !!me.room; store.set("tib.room", ME_ROOM); if (wide() || $("drawer").classList.contains("open")) loadChats(); }
     $("workBtn").hidden = !me.work;
     menu = me.menu.flat(); store.set("tib.menu", menu); drawChips();

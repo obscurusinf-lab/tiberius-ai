@@ -33,6 +33,21 @@ OLLAMA_SETUP = {"windows": ["https://ollama.com/download/OllamaSetup.exe",
                             "https://github.com/ollama/ollama/releases/latest/download/OllamaSetup.exe"],
                 "mac": ["https://ollama.com/download/Ollama-darwin.zip",
                         "https://github.com/ollama/ollama/releases/latest/download/Ollama-darwin.zip"]}  # cu128 — нужен для RTX 50xx, работает и на 30/40
+# Кто пользуется Тиберием (вопрос «кто ты» в мастере). Пишется в .env как TIBERIUS_MODE. Нет строки — как раньше (ведёт себя как «энтузиаст»).
+MODES = ("family", "enthusiast")
+MODE_TITLES = {"family": "Для дома и семьи", "enthusiast": "Я энтузиаст"}
+
+
+def norm_mode(v):
+    """'' / None → None (режим не выбран); 'family' / 'enthusiast' → как есть; всё остальное — ошибка"""
+    v = v.strip().lower() if isinstance(v, str) else v
+    if not v:
+        return None
+    if v not in MODES:
+        raise ValueError(f"Неизвестный режим «{v}». Есть: {', '.join(MODES)}")
+    return v
+
+
 LOG = [None]
 HOOK = {"say": None, "step": None, "progress": None}  # графический установщик подписывается сюда
 
@@ -352,7 +367,9 @@ def make_plan(p, args):
         "hf": args.hf_mirror or "https://huggingface.co",
         "name": args.name, "support": args.support, "admin": args.admin,
         "updates": bool(getattr(args, "updates", False)), "report": bool(getattr(args, "report", False)),
+        "lang": "en" if getattr(args, "lang", "ru") == "en" else "ru",  # язык помощника (LANG в .env); русский — как раньше, строки нет
         "tg_token": getattr(args, "tg_token", None), "tg_name": getattr(args, "tg_name", None), "tg_proxy": getattr(args, "tg_proxy", None),
+        "mode": norm_mode(getattr(args, "mode", None)),  # None — не выбран: в .env ничего не пишем
     }
     return plan
 
@@ -913,6 +930,10 @@ def write_project(plan, p, dry):
     for mid in plan["models"]:
         env.update(by[mid].get("env", {}))
     env.update(plan.get("env_extra", {}))
+    if plan.get("lang") == "en":
+        env["LANG"] = "en"
+    if norm_mode(plan.get("mode")):  # выбран явно (в мастере или --mode) — запишем; не выбран — прежний режим в .env остаётся как есть
+        env["TIBERIUS_MODE"] = plan["mode"]
     if p["software"].get("comfyui_dir") and "Comfy-Desktop" in (p["software"]["comfyui_dir"] or ""):
         env["COMFY_DESKTOP"] = "1"
     project = {"project": plan["project"], "installed": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -928,7 +949,7 @@ def write_project(plan, p, dry):
             if "=" in ln and not ln.lstrip().startswith("#"):
                 k, v = ln.rstrip("\n").split("=", 1)
                 old[k.strip()] = v
-    old.update({k: v for k, v in env.items() if k not in old or k in ("TTS_PY", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "OLLAMA_MODEL", "DEEP_MODEL", "UNET", "CLIP", "VAE", "QWEN_UNET", "KLEIN_UNET", "UPDATE_CHECK", "FLEET_REPORT") + tg_keys})
+    old.update({k: v for k, v in env.items() if k not in old or k in ("TTS_PY", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "OLLAMA_MODEL", "DEEP_MODEL", "UNET", "CLIP", "VAE", "QWEN_UNET", "KLEIN_UNET", "UPDATE_CHECK", "FLEET_REPORT", "LANG", "TIBERIUS_MODE") + tg_keys})
     with open(envp, "w", encoding="utf-8") as f:
         f.write("# Tiberius — настройки проекта (секреты сюда, в git не класть)\n")
         f.writelines(f"{k}={v}\n" for k, v in old.items())
@@ -1222,6 +1243,7 @@ def main():
     ap.add_argument("--all", action="store_true", help="разрешить некоммерческие модели")
     ap.add_argument("--name", default="Tiberius", help="как зовут ассистента у заказчика")
     ap.add_argument("--admin", default="Администратор", help="имя администратора (тебя) — получит логин со всеми правами")
+    ap.add_argument("--lang", choices=["ru", "en"], default="ru", help="язык помощника: ru (по умолчанию) или en")
     ap.add_argument("--updates", action="store_true", help="проверять обновления на сервере автора (по умолчанию — нет)")
     ap.add_argument("--report", action="store_true", help="отправлять автору отчёт о состоянии (только вместе с --updates)")
     ap.add_argument("--support", default="в поддержку", help="кому писать, если сломалось (покажется в самопроверке)")
@@ -1230,6 +1252,7 @@ def main():
     ap.add_argument("--tg-token", help="токен Telegram-бота от @BotFather (без него Telegram выключен)")
     ap.add_argument("--tg-name", help="имя бота в Telegram (по умолчанию — имя помощника)")
     ap.add_argument("--tg-proxy", help="прокси для api.telegram.org, если он закрыт: http://адрес:порт")
+    ap.add_argument("--mode", choices=list(MODES), help="кто пользуется: family (дом и семья) или enthusiast. Не указан — режим не пишется, ведёт себя как enthusiast; на повторной установке прежний режим не меняется")
     ap.add_argument("--hf-mirror")
     ap.add_argument("--proxy")
     ap.add_argument("--yes", action="store_true")
@@ -1264,6 +1287,8 @@ def main():
         say(f"\nБеру сохранённый план {plan_path}")
     else:
         plan = make_plan(p, args)
+    if args.mode:  # сохранённый план мог быть составлен без режима
+        plan["mode"] = args.mode
     show_plan(plan)
     if args.cmd == "status":
         status(plan, p)

@@ -40,6 +40,40 @@ bd_examples.txt
 эталон/
 issue_notes.md
 issue_chat.json
+# Grok: рабочие файлы запуска (в коммит не идут)
+.grok/report.md
+.grok/commit.txt
+.grok/issues.json
+.grok/start
+.grok/*.txt
+
+# мозг Qwen4: llama.cpp и модель (~33 ГБ) — только на ноуте
+llm/
+*.gguf
+*.gguf.part
+lang.json
+lang.json.tmp
+
+# замки и временные файлы записи users.json, app_users.json, invites.json, owner.txt (bot.py / app.py)
+users.json.lock
+app_users.json.lock
+invites.json.lock
+owner.txt.lock
+users.json.*.tmp
+app_users.json.*.tmp
+invites.json.*.tmp
+owner.txt.*.tmp
+
+# база знаний и всё, что из неё получено: только на этой машине (2026-12-06)
+knowledge/*
+!knowledge/README.md
+!knowledge/о_тиберии.md
+kb_index*.json
+kb_private.json
+kb_private_list.json
+kb_private_list.json.tmp
+kb_github.json
+scenes.db
 
 !docs/screenshots/*.png
 !web/*.png

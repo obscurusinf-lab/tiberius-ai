@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.82"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.83"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -91,6 +91,18 @@ MAIN_CTX = int(ENV.get("MAIN_CTX", "12288"))  # окно основной мод
 DEEP_MODEL = ENV.get("DEEP_MODEL", "hf.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_XXS")  # «🧠 Подумать глубже»
 MODELS = [m.strip() for m in ENV.get("OLLAMA_MODEL", "gemma4:12b,qwen3.5:9b").split(",") if m.strip()]
 MODEL = MODELS[0]
+# мозг: ollama (Gemma, как было) или llamacpp — Qwen4-35B-A3B в llama-server (llm-qwen4.bat / llm-gemma.bat, логика в llm_switch.py).
+# На llama-server идут разговоры основной модели и голос (если сервер отвечает; нет — TALK_MODEL), «Подумать глубже» и, при LLAMA_MMPROJ, картинки;
+# поиск по базе и судьи — на Ollama
+LLM_ENGINE = (ENV.get("LLM_ENGINE") or "ollama").strip().lower()
+LLAMA_URL = f"http://127.0.0.1:{int(ENV.get('LLAMA_PORT') or 8081)}"
+# «🧠 Подумать глубже» при LLM_ENGINE=llamacpp отвечает Qwen4 (с размышлением), Ollama-модель DEEP_MODEL (27B) не нужна.
+# DEEP_MODEL= (пусто, «-», none, off) — Ollama-модели для глубокого режима нет совсем; DEEP_ON_QWEN4=0 — глубокий режим как раньше, на DEEP_MODEL; DEEP_THINK=0 — без размышления
+if DEEP_MODEL.strip().lower() in ("", "-", "none", "off", "нет"):
+    DEEP_MODEL = ""
+DEEP_ON_QWEN4 = ENV.get("DEEP_ON_QWEN4", "1") != "0"
+DEEP_THINK = ENV.get("DEEP_THINK", "1") != "0"
+QWEN4_LABEL = "Qwen4 35B"
 COMFY = ENV.get("COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
 PROXY = ENV.get("TELEGRAM_PROXY", "")  # например http://127.0.0.1:10809 ; пусто — системный прокси Windows
 UNET = ENV.get("UNET", "z_image_turbo_nvfp4.safetensors")
@@ -161,6 +173,7 @@ HELP = (
 )
 
 
+CHAT_SYSTEM_RU, HELP_RU, LIMITS_OWNER_RU = CHAT_SYSTEM, HELP, LIMITS_OWNER  # ключи английского словаря (у заказчика ниже — правки)
 if STUDIO:  # у заказчика: без Петра, без «ноутбука», ограничения одинаковые для всех
     CHAT_SYSTEM = (CHAT_SYSTEM.replace("на его ноутбуке (видеокарта RTX 5070 Ti Laptop, 12 ГБ)", "на компьютере, где ты установлен,")
                    .replace("Если Пётр ошибается", "Если собеседник ошибается"))
@@ -168,6 +181,258 @@ if STUDIO:  # у заказчика: без Петра, без «ноутбук�
     HELP = HELP.replace("живу на ноутбуке Петра, работаю без облака", "работаю на этом компьютере, без облака").replace(
         "Ноут должен быть включён.", "Компьютер, где я установлен, должен быть включён.")
 ADMIN_WORD = "администратора" if STUDIO else "Петра"
+
+
+# ---------- язык: русский (по умолчанию) или английский ----------
+# Русский текст остаётся в коде как есть — он же ключ словаря web/i18n-en.json (как msgid в gettext).
+# Английскому собеседнику всё, что уходит в Telegram, переводится на выходе (tg, tg_photo, tg_voice, tg_doc); приложение и
+# веб-страницы переводит web/i18n.js тем же словарём. Русскому — ни байта не меняется. Журналы остаются по-русски.
+def norm_lang(v):
+    v = str(v or "").strip().lower()
+    return "en" if v.startswith("en") else "ru" if v.startswith("ru") else ""
+
+
+LANG = norm_lang(ENV.get("LANG")) or "ru"  # только из .env: системная LANG (en_US.UTF-8 на Linux) не в счёт
+LANG_FILE = os.path.join(HERE, "lang.json")  # {"users": {uid: "en"|"ru"}, "known": [...]} — выбор /lang; в git не идёт
+LANG_SEEN = {}  # uid → language_code из Telegram (язык интерфейса Telegram), если человек сам язык не выбирал
+_I18N = {}
+_PH = re.compile(r"\{\{|\}\}|\{([A-Za-z_]\w*|\d*)(?:![rsa])?(?::[^{}]*)?\}")
+_CYR = re.compile("[А-Яа-яЁё]")
+_EMO = re.compile(r"^[^\w\s]+\s+(?=\w)")  # значок в начале подписи кнопки
+
+
+def _i18n_build():
+    """словарь → точные строки, шаблоны с {0} (по длине текста), известные куски одной регуляркой"""
+    try:
+        d = json.load(open(os.path.join(HERE, "web", "i18n-en.json"), encoding="utf-8"))
+    except Exception as e:
+        log("язык: нет словаря web/i18n-en.json —", e)
+        d = {}
+    exact, tpls, pieces = {}, [], []
+
+    def unesc(s):
+        return s.replace("{{", "{").replace("}}", "}")
+
+    def add(k, v):
+        if not k or not _CYR.search(k):
+            return
+        toks = [m for m in _PH.finditer(k) if m.group(0) not in ("{{", "}}")]
+        if not toks:
+            uk = unesc(k)
+            exact.setdefault(uk, unesc(v))
+            if len(_CYR.findall(uk)) >= 3 or re.fullmatch("[А-ЯЁ]{2}", uk):  # и единицы: ГБ, МБ
+                pieces.append(uk)
+            return
+        src, names, lits, last = "", [], [], 0
+        for m in _PH.finditer(k):
+            lit = k[last:m.start()]
+            if m.group(0) in ("{{", "}}"):
+                src += re.escape(lit + m.group(0)[0])
+                lits.append(lit + m.group(0)[0])
+            else:
+                src += re.escape(lit) + "\0"
+                lits.append(lit)
+                names.append(m.group(0))
+            last = m.end()
+        src += re.escape(k[last:])
+        lits.append(k[last:])
+        ml = [not k[m.end():].strip(" ") or k[m.end():].startswith("\n") for m in toks]  # текст в {0} многострочный, только если дальше конец или новая строка
+        lit_all = "".join(lits)
+        ncyr = len(_CYR.findall(lit_all))
+        if not ncyr:
+            return
+        label = len(names) == 1 and not lits[-1] and re.search(r":\s*$", lits[0])  # «Ты: {0}» — подпись перед любым текстом
+        parts = src.split("\0")
+        rx = parts[0] + "".join((r"([\d.,:\-–+ ]+?)" if ncyr < 4 and not label else r"(.*?)" if ml[i] else r"([^\n]*?)") + x for i, x in enumerate(parts[1:]))
+        tpls.append((len(lit_all), max(lits, key=len), re.compile("^" + rx + "$", re.S), names, v))
+
+    for k, v in d.items():
+        add(k, v)
+        if k.strip() != k:
+            add(k.strip(), v.strip())
+        m = _EMO.match(k)
+        if m and _EMO.match(v):  # «🎨 Нарисовать» — и без значка: в приложении кнопки рисуются без эмодзи
+            add(k[m.end():], v[_EMO.match(v).end():])
+        if "\n" in k:  # многострочные — ещё и по строкам: сообщения часто склеены из нескольких
+            a, b = k.split("\n"), v.split("\n")
+            if len(a) == len(b):
+                for x, y in zip(a, b):
+                    if x.strip():
+                        add(x.strip(), y.strip())
+    tpls.sort(key=lambda t: -t[0])
+    pieces.sort(key=len, reverse=True)
+    pat = "|".join((r"(?<![\w])" if p[0].isalnum() else "") + re.escape(p) + (r"(?![\w])" if p[-1].isalnum() else "") for p in pieces)
+    _I18N.update(exact=exact, tpls=tpls, pieces=re.compile(pat) if pat else None, memo={})
+
+
+def _i18n_fill(t, g):
+    names, anon = t[3], [0]
+
+    def one(m):
+        tok = m.group(0)
+        if tok in ("{{", "}}"):
+            return tok[0]
+        if tok == "{}":
+            idx = [i for i, n in enumerate(names) if n == "{}"]
+            i = idx[anon[0]] if anon[0] < len(idx) else -1
+            anon[0] += 1
+        else:
+            i = names.index(tok) if tok in names else -1
+        return _tr_en(g[i]) if i >= 0 else tok
+    return _PH.sub(one, t[4])
+
+
+def _tr_dot(x):
+    """пункт перечня: «…: 15 ГБ.» — точку в конце отдельно, если без неё переводится"""
+    t = _tr_en(x)
+    if _CYR.search(t) and x.endswith("."):
+        t2 = _tr_en(x[:-1]) + "."
+        if not _CYR.search(t2):
+            return t2
+    return t
+
+
+def _tr_en(s):
+    if not s or not _CYR.search(s):
+        return s
+    if not _I18N:
+        _i18n_build()
+    ex, memo = _I18N["exact"], _I18N["memo"]
+    if s in ex:
+        return ex[s]
+    if s in memo:
+        return memo[s]
+    out = None
+    core = s.strip()
+    if core != s:
+        i = s.index(core) if core else len(s)
+        out = s[:i] + _tr_en(core) + s[i + len(core):]
+    elif _I18N["pieces"] and "\n" not in s and not _CYR.search(_I18N["pieces"].sub("", s)):  # целиком из известных кусков: «🌐 Поиск в интернете ✅»
+        out = _I18N["pieces"].sub(lambda m: ex[m.group(0)], s)
+    if out is None and "; " in s and "\n" not in s:  # перечень через «; » — сначала по пунктам, если так переводится целиком
+        o = "; ".join(_tr_dot(x) for x in s.split("; "))
+        out = None if _CYR.search(o) else o
+    if out is None and core == s:
+        for t in _I18N["tpls"]:
+            if t[1] in s:
+                m = t[2].match(s)
+                if m:
+                    out = _i18n_fill(t, m.groups())
+                    break
+        if out is None:
+            e = _EMO.match(s)
+            if "\n" in s:
+                out = "\n".join(_tr_en(x) for x in s.split("\n"))
+            elif e:  # «✅ свободно на диске 130 ГБ» — значок отдельно, текст по словарю
+                out = s[:e.end()] + _tr_en(s[e.end():])
+            else:
+                m = _I18N["pieces"].search(s) if _I18N["pieces"] else None
+                if m and m.end() < len(s) and not _CYR.search(s[:m.start()]):  # «✅ Ollama работает» + «, моделей: 5» — начало известно, остаток отдельно
+                    out = s[:m.start()] + ex[m.group(0)] + _tr_en(s[m.end():])
+                else:
+                    out = _I18N["pieces"].sub(lambda m: ex[m.group(0)], s) if _I18N["pieces"] else s
+    if len(memo) > 5000:
+        memo.clear()
+    memo[s] = out
+    return out
+
+
+def tr(text, lang=None):
+    """текст для человека → на его язык. Русский — как есть."""
+    lang = lang or lang_of()
+    return _tr_en(text) if lang == "en" and isinstance(text, str) else text
+
+
+def T(text, lang=None):
+    """строка-ключ целиком (подсказки модели, шаблоны с {name}) — без разбора по кускам; нет перевода — как есть"""
+    if (lang or lang_of()) != "en":
+        return text
+    if not _I18N:
+        _i18n_build()
+    return _I18N["exact"].get(text, text)
+
+
+def tr_kb(kb, lang):
+    """подписи кнопок (нижняя клавиатура и кнопки под сообщением); данные кнопок не трогаем"""
+    if lang != "en" or not isinstance(kb, dict):
+        return kb
+    out = dict(kb)
+    for key in ("keyboard", "inline_keyboard"):
+        if key in kb:
+            out[key] = [[({**b, "text": _tr_en(b.get("text", ""))} if isinstance(b, dict) else b) for b in row] for row in kb[key]]
+    return out
+
+
+def untr(text):
+    """нажатая кнопка нижней клавиатуры приходит текстом — английскую подпись назад в русскую, чтобы сработала как раньше"""
+    if not text or _CYR.search(text):
+        return text
+    if not _I18N:
+        _i18n_build()
+    rev = _I18N.get("rev")
+    if rev is None:  # только кнопки: подпись начинается не с буквы (эмодзи, ←, ➕…)
+        rev = _I18N["rev"] = {v: k for k, v in _I18N["exact"].items() if k and not k[0].isalnum() and not k[0].isspace() and len(k) < 60}
+    return rev.get(text, text)
+
+
+_LANGS = {}
+
+
+def lang_load():
+    if not _LANGS:
+        try:
+            d = json.load(open(LANG_FILE, encoding="utf-8"))
+        except FileNotFoundError:  # первый запуск с языками: кто уже пользуется ботом — остаётся на языке установки (LANG)
+            d = {"users": {}, "known": sorted({str(i) for i in owners()} | {str(i) for i in load_users()})}
+            lang_save(d)
+        except Exception as e:
+            log("язык: lang.json не читается —", e)
+            d = {"users": {}, "known": []}
+        _LANGS.update(users=d.get("users") or {}, known=set(d.get("known") or []))
+    return _LANGS
+
+
+def lang_save(d=None):
+    d = d or {"users": _LANGS.get("users", {}), "known": sorted(_LANGS.get("known", set()))}
+    try:
+        tmp = LANG_FILE + ".tmp"
+        json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        os.replace(tmp, LANG_FILE)
+    except Exception as e:
+        log("язык: не сохранил lang.json —", e)
+
+
+def lang_set(uid, lang):
+    st = lang_load()
+    st["users"][str(uid)] = lang
+    lang_save()
+
+
+def lang_of(chat=None):
+    """язык собеседника: выбор /lang → язык Telegram (только у новых людей) → LANG из .env"""
+    if chat is None:
+        chat = getattr(CUR, "chat", None)
+    if chat is None:
+        return LANG
+    key = str(chat)
+    if key.startswith("app:"):
+        key = key.split(":", 1)[1]
+    elif key.startswith("-"):  # группа — язык того, кто сейчас пишет
+        key = str(getattr(CUR, "uid", "") or "")
+    st = lang_load()
+    if key in st["users"]:
+        return st["users"][key]
+    code = norm_lang(LANG_SEEN.get(key))
+    if code and key not in st["known"]:
+        return code
+    return LANG
+
+
+def lang_seen(frm):
+    """запомнить язык интерфейса Telegram у человека (для тех, кто ещё не выбрал язык)"""
+    uid, code = (frm or {}).get("id"), (frm or {}).get("language_code")
+    if uid is not None and code:
+        LANG_SEEN[str(uid)] = code
 
 
 def log(*a):
@@ -269,8 +534,19 @@ def tg_call(method, params, timeout):
 APP = None          # модуль app.py (приложение) — чаты "app:<uid>" идут туда, а не в Telegram
 # ---------- параллельность: каждый чат — своя очередь, видеокарта — одна на всех ----------
 import queue as _queue
+class GpuBusy(RuntimeError):
+    """видеокарту не дождались: кто-то держит её дольше GPU_WAIT_S (модель зависла или очередь очень длинная)"""
+    def __init__(self, held=None):
+        super().__init__("видеокарта занята" + (f": {held}" if held else ""))
+        self.held = held
+
+
+GPU_WAIT_S = 180  # сколько ждать видеокарту в очереди, с; можно переопределить в .env: GPU_WAIT_S=…
+
+
 class _GpuLock:
-    """RLock видеокарты, который помнит, кто его держит и с каких пор — чтобы зависание было видно в самопроверке"""
+    """RLock видеокарты, который помнит, кто его держит и с каких пор — чтобы зависание было видно в самопроверке.
+    Ждать его можно не дольше GPU_WAIT_S: потом GpuBusy («занят, попробуй через минуту»), а не тишина до 15 минут."""
     def __init__(self):
         self._l, self.owner, self.since, self.depth = threading.RLock(), None, 0.0, 0
 
@@ -291,8 +567,19 @@ class _GpuLock:
             self.owner = None
         self._l.release()
 
+    def acquire_or_busy(self, timeout=None):
+        """взять замок или GpuBusy; глубина > 1 (уже держим) не ждёт"""
+        if timeout is None:
+            try:
+                timeout = max(1, int(ENV.get("GPU_WAIT_S") or GPU_WAIT_S))
+            except ValueError:
+                timeout = GPU_WAIT_S
+        if not self.acquire(True, timeout):
+            raise GpuBusy(self.held())
+        return True
+
     def __enter__(self):
-        self.acquire()
+        self.acquire_or_busy()  # не взяли → исключение ДО входа в with: release() не вызывается
         return self
 
     def __exit__(self, *a):
@@ -319,7 +606,7 @@ def on_gpu(fn):
                     log("видеокарта занята — чат", chat, "ждёт")  # за кулисами: человеку это знать незачем
                 except Exception:
                     pass
-            GPU_LOCK.acquire()
+            GPU_LOCK.acquire_or_busy()
         if GPU_LOCK.depth == 1:
             chat = getattr(CUR, "chat", None)
             GPU_LOCK.owner = fn.__name__ + (f" (чат {chat})" if chat is not None else f" ({threading.current_thread().name})")
@@ -337,6 +624,12 @@ def _worker(chat, q):
         CUR.chat, CUR.told = chat, False
         try:
             fn(arg)
+        except GpuBusy as e:  # модель занята/зависла: человеку — коротко и по делу, в журнал — кто держит
+            log("видеокарта занята — отказал чату", chat, "|", e.held)
+            try:
+                send(chat, "⏳ Занят, попробуй через минуту.")
+            except Exception:
+                pass
         except Exception as e:
             log("ERROR", traceback.format_exc())
             try:
@@ -371,10 +664,27 @@ def tg(method, http_timeout=70, **params):
         return {"ok": False, "result": {"message_id": 0}}
     if method == "getUpdates":  # длинный опрос повторяет главный цикл
         return tg_call(method, params, http_timeout)
+    params = tg_tr(method, params)
     th = getattr(CUR, "thread", None)  # отвечаем в ту же тему Telegram, откуда пришло сообщение
     if th and method in THREAD_METHODS and "message_thread_id" not in params and str(params.get("chat_id")) == str(getattr(CUR, "chat", "")):
         params["message_thread_id"] = th
     return retry(lambda: tg_call(method, params, http_timeout))
+
+
+def tg_tr(method, params):
+    """английскому собеседнику — текст, подпись, название темы и подписи кнопок по-английски (Telegram; приложение переводит web/i18n.js)"""
+    if method in ("getUpdates", "setMyCommands", "getFile", "getMe"):
+        return params
+    lang = lang_of(params["chat_id"]) if params.get("chat_id") is not None else lang_of()
+    if lang != "en":
+        return params
+    p = dict(params)
+    for f in ("text", "caption", "name"):
+        if isinstance(p.get(f), str):
+            p[f] = _tr_en(p[f])
+    if isinstance(p.get("reply_markup"), dict):
+        p["reply_markup"] = tr_kb(p["reply_markup"], lang)
+    return p
 
 
 THREAD_METHODS = {"sendMessage", "sendPhoto", "sendDocument", "sendVoice", "sendChatAction", "sendAudio", "sendMediaGroup"}
@@ -405,6 +715,7 @@ def to_jpeg(png, q=88):
 def tg_photo(chat, png, caption, as_file=False, kb=None):
     if APP and is_app(chat):
         return APP.photo(chat, png, caption, as_file, kb)
+    caption, kb = tr(caption, lang_of(chat)), tr_kb(kb, lang_of(chat))
     boundary = uuid.uuid4().hex
     data, ctype, fname = (png, "image/png", "tiberius.png") if as_file else (to_jpeg(png), "image/jpeg", "tiberius.jpg")
     field = "document" if as_file else "photo"
@@ -478,7 +789,9 @@ def free_comfy():
 
 
 def free_llm():
-    """Выгрузить языковые модели из видеопамяти перед рисованием"""
+    """Выгрузить языковые модели из видеопамяти перед рисованием (и llama-server с Qwen4 — поднимется сам к следующему разговору)"""
+    if LLM_ENGINE == "llamacpp" and ENV.get("LLAMA_FREE_GPU", "1") != "0":
+        llama_stop("видеокарта нужна другому")
     try:
         for m in http_json(LOCAL, f"{OLLAMA}/api/ps", timeout=10).get("models", []):
             http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": m["name"], "keep_alive": 0}, timeout=60)
@@ -486,10 +799,32 @@ def free_llm():
         pass
 
 
+try:
+    import stats as STATS  # приборы: скорость ответов и железо (stats.py). Нет файла — просто не считаю
+except Exception:
+    STATS = None
+
+
+def _stat(engine, j, t0, first=None, body=None, stream=False):
+    """приборы: записать скорость ответа основной модели (экран «Приборы», /stats). Ответ не ломает никогда"""
+    if not STATS:
+        return
+    try:
+        b = body or {}
+        ctx = int(ENV.get("LLAMA_CTX") or 32768) if engine == "llama.cpp" else (b.get("options") or {}).get("num_ctx")
+        r = STATS.record(engine, j or {}, t0, first, model=b.get("model"), ctx=ctx, stream=stream)
+        if r:  # в журнал — чтобы сверить с журналом llama-server / Ollama
+            log(f"приборы: {r['model']} ({engine}) {r['gen_tps']} ток/с, запрос {r['prompt_tps']} ток/с ({r['prompt_tokens']} ток.), "
+                f"до первого слова {r['ttft']} с, ответ {r['gen_tokens']} ток.")
+    except Exception as e:
+        log("приборы: не записал —", repr(e)[:200])
+
+
 def _ollama_stream(body, on_text):
     """Потоковый ответ Ollama: on_text(текст_пока, думает) на каждый кусок → итоговое сообщение"""
     req = urllib.request.Request(f"{OLLAMA}/api/chat", data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
     content, calls, thinking = "", [], False
+    t0, first = time.time(), None
     with LOCAL.open(req, timeout=900) as r:
         for line in r:
             if not line.strip():
@@ -498,6 +833,8 @@ def _ollama_stream(body, on_text):
             if ch.get("error"):
                 raise RuntimeError(ch["error"])
             m = ch.get("message") or {}
+            if first is None and (m.get("content") or m.get("thinking") or m.get("tool_calls")):
+                first = time.time()
             if m.get("tool_calls"):
                 calls += m["tool_calls"]
             if m.get("content"):
@@ -509,8 +846,17 @@ def _ollama_stream(body, on_text):
                 thinking = True
                 on_text(content, True)
             if ch.get("done"):
+                _stat("ollama", ch, t0, first, body, True)
                 break
     return {"content": content, "tool_calls": calls}
+
+
+def _ollama_once(body):
+    """ответ Ollama без потока → message (и замер скорости для приборов)"""
+    t0 = time.time()
+    j = http_json(LOCAL, f"{OLLAMA}/api/chat", body, timeout=900)
+    _stat("ollama", j, t0, None, body)
+    return j.get("message") or {}
 
 
 def one_system(messages):
@@ -526,8 +872,356 @@ def one_system(messages):
     return [{"role": "system", "content": "\n\n".join(m["content"] for m in head)}] + messages[len(head):]
 
 
+# ---------- llama-server (Qwen4 через llama.cpp): тот же ответ, что у Ollama ----------
+LLAMA = {"proc": None, "fail": 0.0, "starting": False, "told": 0.0, "fb": 0, "lock": threading.Lock()}
+
+
+def llama_ok():
+    try:
+        with LOCAL.open(f"{LLAMA_URL}/health", timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def llama_messages(messages):
+    """сообщения Ollama → OpenAI (llama-server): системные из начала — в одно; системные посреди разговора — пользовательские
+    с пометкой (шаблон Qwen ругается на системное не в начале); вызовы инструментов получают id, ответ инструмента — tool_call_id"""
+    out, pending, n = [], [], 0
+    for i, m in enumerate(one_system(messages)):
+        role, content = m.get("role"), m.get("content") or ""
+        if role == "system" and i > 0:
+            out.append({"role": "user", "content": "[Указание программы] " + content})
+        elif role == "assistant" and m.get("tool_calls"):
+            calls = []
+            for c in m["tool_calls"]:
+                f = c.get("function") or {}
+                args = f.get("arguments")
+                cid = c.get("id") or f"call_{n}"
+                n += 1
+                calls.append({"id": cid, "type": "function", "function": {
+                    "name": f.get("name") or "", "arguments": args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}})
+                pending.append((cid, f.get("name")))
+            out.append({"role": "assistant", "content": content, "tool_calls": calls})
+        elif role == "tool":
+            name = m.get("tool_name") or m.get("name")
+            k = next((j for j, (_, nm) in enumerate(pending) if nm == name), 0 if pending else None)
+            cid = m.get("tool_call_id") or (pending.pop(k)[0] if k is not None else f"call_{n}")
+            out.append({"role": "tool", "tool_call_id": cid, "content": content})
+        elif m.get("images") and role == "user":  # картинка: Ollama кладёт base64 в images, OpenAI — в content (Qwen4 с --mmproj)
+            out.append({"role": "user", "content": [{"type": "text", "text": content}] + [
+                {"type": "image_url", "image_url": {"url": f"data:{img_mime(i)};base64,{i}"}} for i in m["images"]]})
+        else:
+            out.append({"role": role if role in ("system", "user", "assistant") else "user", "content": content})
+    return out
+
+
+def img_mime(b64):
+    """тип картинки по началу base64 (Telegram — jpeg, приложение — jpeg/png/webp/gif)"""
+    return ("image/png" if b64.startswith("iVBOR") else "image/webp" if b64.startswith("UklGR") else
+            "image/gif" if b64.startswith("R0lGO") else "image/jpeg")
+
+
+def llama_body(messages, think=False, tools=None, temperature=0.5, num_predict=None, fmt=None, stream=False):
+    body = {"model": "qwen4", "messages": llama_messages(messages), "stream": bool(stream), "temperature": temperature}
+    if num_predict:
+        body["max_tokens"] = num_predict
+    if tools:
+        body["tools"] = tools
+    if not think:
+        body["reasoning_effort"] = "none"
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+    elif isinstance(think, str) and think not in ("true", "1"):
+        body["reasoning_effort"] = think  # high / low — уровень размышления
+    else:
+        body["chat_template_kwargs"] = {"enable_thinking": True}
+    if isinstance(fmt, dict):
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": fmt}}
+    elif fmt:
+        body["response_format"] = {"type": "json_object"}
+    return body
+
+
+def llama_msg(m):
+    """ответ OpenAI (message) → как у Ollama: content, tool_calls с аргументами-словарём, thinking"""
+    calls = []
+    for c in m.get("tool_calls") or []:
+        f = c.get("function") or {}
+        args = f.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args) if args.strip() else {}
+            except ValueError:
+                pass  # не JSON — оставляю строкой, chat_answer разберётся
+        calls.append({"function": {"name": f.get("name"), "arguments": args}})
+    out = {"content": m.get("content") or "", "tool_calls": calls}
+    if m.get("reasoning_content"):
+        out["thinking"] = m["reasoning_content"]
+    return out
+
+
+def LLAMA_STALL_S():
+    """сколько ждать следующий кусок от llama-server (на каждое чтение, не на весь ответ); ENV LLAMA_STALL_S, по умолчанию 240"""
+    try:
+        return max(1, int(ENV.get("LLAMA_STALL_S") or 240))
+    except ValueError:
+        return 240
+
+
+def _llama_stream(body, on_text):
+    """потоковый ответ llama-server (SSE): on_text(текст_пока, думает) — как _ollama_stream"""
+    req = urllib.request.Request(f"{LLAMA_URL}/v1/chat/completions", data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"})
+    content, thinking, reasoning, calls = "", False, "", {}
+    t0, first, fin = time.time(), None, {}  # fin — последний кусок с timings (цифры самого llama-server)
+    with LOCAL.open(req, timeout=LLAMA_STALL_S()) as r:  # тишина дольше этого — модель зависла: ошибка → ответит Gemma, замок освободится
+        for line in r:
+            line = line.strip()
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                break
+            ch = json.loads(data)
+            if ch.get("error"):
+                raise RuntimeError(ch["error"])
+            if ch.get("timings"):
+                fin = ch
+            for choice in ch.get("choices") or []:
+                d = choice.get("delta") or {}
+                if first is None and (d.get("content") or d.get("reasoning_content") or d.get("tool_calls")):
+                    first = time.time()
+                for tc in d.get("tool_calls") or []:
+                    c = calls.setdefault(tc.get("index", len(calls)), {"id": "", "function": {"name": "", "arguments": ""}})
+                    c["id"] = tc.get("id") or c["id"]
+                    f = tc.get("function") or {}
+                    c["function"]["name"] += f.get("name") or ""
+                    c["function"]["arguments"] += f.get("arguments") or ""
+                if d.get("content"):
+                    content += d["content"]
+                    shown = content.split("<tool_call>")[0]
+                    if shown.strip() or "<tool_call>" not in content:
+                        on_text(shown, False)
+                elif d.get("reasoning_content"):
+                    reasoning += d["reasoning_content"]
+                    if not thinking:
+                        thinking = True
+                        on_text(content, True)
+    _stat("llama.cpp", fin, t0, first, body, True)
+    return llama_msg({"content": content, "reasoning_content": reasoning, "tool_calls": [calls[k] for k in sorted(calls)]})
+
+
+def llama_chat(messages, think=False, tools=None, temperature=0.5, num_predict=None, on_text=None, fmt=None):
+    body = llama_body(messages, think, tools, temperature, num_predict, fmt, stream=bool(on_text))
+    if on_text:
+        return _llama_stream(body, on_text)
+    t0 = time.time()
+    j = http_json(LOCAL, f"{LLAMA_URL}/v1/chat/completions", body, timeout=900)
+    _stat("llama.cpp", j, t0, None, body)
+    return llama_msg((j.get("choices") or [{}])[0].get("message") or {})
+
+
+def llama_route(model, messages):
+    """этот разговор — на llama-server? Только основная модель (model не задан или = текущая и не голосовая), без картинок"""
+    if LLM_ENGINE != "llamacpp" or STATE.get("game"):
+        return False
+    if model and (model != cur_model() or model == talk_model()):
+        return False
+    if any(m.get("images") for m in messages) and not vision_on():
+        return False  # Qwen4 запущен без зрения (нет LLAMA_MMPROJ) — картинки смотрит Gemma
+    if llama_ok():
+        return True
+    llama_kick()
+    if time.time() - LLAMA["told"] > 60:
+        LLAMA["told"] = time.time()
+        log("мозг Qwen4: llama-server не отвечает — отвечаю Gemma, сервер поднимаю в фоне")
+    return False
+
+
+VISION = {"at": 0.0, "on": False}
+
+
+def vision_on():
+    """llama-server сейчас запущен с файлом зрения (--mmproj): картинки и голос идут в Qwen4. Спрашиваем у самого сервера (/props, раз в
+    30 с); сервер лёг или не ответил — Gemma. Нет LLAMA_MMPROJ — всегда False"""
+    if LLM_ENGINE != "llamacpp" or not ENV.get("LLAMA_MMPROJ"):
+        return False
+    if time.time() - VISION["at"] < 30 and VISION["on"]:
+        return llama_ok()
+    try:
+        with LOCAL.open(f"{LLAMA_URL}/props", timeout=3) as r:
+            j = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        VISION["on"] = bool((j.get("modalities") or {}).get("vision"))
+    except Exception:
+        VISION["on"] = False
+    VISION["at"] = time.time()
+    return VISION["on"]
+
+
+def voice_qwen4():
+    """живой голосовой разговор идёт в основной Qwen4 (без размышления, ответ короткий), если llama-server отвечает; нет — Ollama-модель
+    TALK_MODEL, как раньше. TALK_ON_QWEN4=0 — всегда TALK_MODEL"""
+    return LLM_ENGINE == "llamacpp" and ENV.get("TALK_ON_QWEN4", "1") != "0" and not STATE.get("game") and llama_ok()
+
+
+def deep_qwen4():
+    """«Подумать глубже» и переписка ИИ идут на Qwen4 в llama-server: движок llamacpp, не выключено DEEP_ON_QWEN4=0,
+    llama.cpp и модель установлены (или сервер уже отвечает). Иначе — как раньше, на DEEP_MODEL из Ollama"""
+    if LLM_ENGINE != "llamacpp" or not DEEP_ON_QWEN4 or STATE.get("game"):
+        return False
+    if llama_ok():
+        return True
+    try:
+        if HERE not in sys.path:
+            sys.path.insert(0, HERE)
+        import llm_switch as LS
+        cfg = LS.config(ENV, HERE)
+        return bool(LS.find_server(cfg)) and os.path.exists(LS.model_path(cfg))
+    except Exception:
+        return False
+
+
+def deep_ollama():
+    """Ollama-модель для глубокого режима (27B), если она задана и установлена; иначе None"""
+    return DEEP_MODEL if DEEP_MODEL and DEEP_MODEL in installed() else None
+
+
+def deep_name():
+    return QWEN4_LABEL if deep_qwen4() else model_label(DEEP_MODEL)
+
+
+def brain_label():
+    """кто сейчас отвечает как основная модель: Qwen4 (llama-server) или Ollama-модель"""
+    return QWEN4_LABEL if LLM_ENGINE == "llamacpp" and llama_ok() else model_label(cur_model())
+
+
+QWEN4_NAME = "Qwen4-35B-A3B"
+
+
+def self_model(model=None, images=False):
+    """кто на самом деле ответит на этот разговор → (имя модели, движок) для строки «Кто ты» в подсказке.
+    Так же, как llama_route: основная модель при LLM_ENGINE=llamacpp и живом llama-server — Qwen4; иначе Ollama-модель, как раньше"""
+    if model and model != cur_model():
+        return model, "Ollama"
+    if LLM_ENGINE == "llamacpp" and (not images or vision_on()) and not STATE.get("game") and llama_ok():
+        return QWEN4_NAME, "llama.cpp"
+    return model or cur_model(), "Ollama"
+
+
+def ident_note(name, en=False):
+    """строка в подсказку: прошлые «я Gemma» в истории — это отвечала другая модель, сейчас отвечает name"""
+    if en:
+        return f"\nIf earlier in the conversation you called yourself a different model, a different model was answering then. Right now you are {name}."
+    return f"\nЕсли в истории разговора ты называл себя другой моделью — тогда отвечала другая модель. Сейчас ты — {name}."
+
+
+def swap_identity(text, old, new):
+    """в готовой подсказке заменить «модель X, запущенная локально через Y» (русская и английская) и строку «Сейчас ты — X» —
+    для «Подумать глубже» другой моделью"""
+    for tpl in ("{0}, запущенная локально через {1}", "{0}, running locally through {1}"):
+        text = text.replace(tpl.format(*old), tpl.format(*new))
+    for en in (False, True):
+        text = text.replace(ident_note(old[0], en), "")
+    return text
+
+
+def ollama_free_llms():
+    """выгрузить из видеокарты языковые модели Ollama (Gemma, 9B), которые остались после запасного ответа. Рядом с Qwen4 + зрением
+    им места нет: свободно ~0,4 ГБ, и llama-server падал с CUDA out of memory (на ноуте 06.12.2026, Gemma держала 0,9 ГБ).
+    Эмбеддинги и прочие мелкие модели не трогаю"""
+    try:
+        llms = {m.strip() for m in ENV.get("OLLAMA_MODEL", "").split(",") if m.strip()} | {cur_model(), talk_model()}
+        gone = [m for m in _loaded_models() if m in llms]
+        for m in gone:
+            http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": m, "keep_alive": 0}, timeout=60)
+        if gone:
+            log("мозг Qwen4: выгрузил из видеокарты", ", ".join(gone), "— место нужно Qwen4")
+        return gone
+    except Exception:
+        return []
+
+
+def llama_start(wait=600):
+    """поднять llama-server (команда — из llm_switch.py) и ждать готовности. → True, если отвечает"""
+    if llama_ok():
+        return True
+    with LLAMA["lock"]:
+        if llama_ok():
+            return True
+        try:
+            if HERE not in sys.path:
+                sys.path.insert(0, HERE)
+            import llm_switch as LS
+            cfg = LS.config(ENV, HERE)
+            exe = LS.find_server(cfg)
+            if cfg.get("mmproj") and not LS.mmproj_path(cfg):
+                log("мозг Qwen4: LLAMA_MMPROJ указан, но файла нет —", cfg["mmproj"], "— запускаю без зрения, картинки смотрит Gemma")
+            if not exe or not os.path.exists(LS.model_path(cfg)):
+                log("мозг Qwen4: llama.cpp или модель не установлены — запусти llm-qwen4.bat. Пока отвечает Gemma")
+                LLAMA["fail"] = time.time()
+                return False
+            ollama_free_llms()  # Gemma/9B после запасного ответа держат видеопамять — Qwen4 с зрением рядом с ними падает
+            log("мозг Qwen4: запускаю llama-server на", LLAMA_URL)
+            LLAMA["proc"] = LS.start_server(cfg, exe)
+        except Exception as e:
+            log("мозг Qwen4: не запустил llama-server —", e)
+            LLAMA["fail"] = time.time()
+            return False
+        t = time.time()
+        ok = _wait(lambda: llama_ok() or (LLAMA["proc"] is not None and LLAMA["proc"].poll() is not None), wait) and llama_ok()
+        if ok:
+            log("мозг Qwen4: llama-server готов за", round(time.time() - t), "с")
+            ollama_free_llms()  # пока ждали запуск, запасной ответ мог снова загрузить Gemma
+        else:
+            LLAMA["fail"] = time.time()
+            log("мозг Qwen4: llama-server не поднялся (см. llm/llama-server.log) — отвечает Gemma")
+        return ok
+
+
+def llama_kick():
+    """поднять llama-server в фоне (не чаще раза в 2 минуты после неудачи и не во время чужой работы на видеокарте)"""
+    if LLM_ENGINE != "llamacpp" or LLAMA["starting"] or time.time() - LLAMA["fail"] < 120:
+        return
+
+    def go():
+        try:
+            end = time.time() + 600
+            while GPU_LOCK.held() and time.time() < end:  # рисование, 27B — подождать, пока освободят видеокарту
+                time.sleep(2)
+            llama_start()
+        finally:
+            LLAMA["starting"] = False
+    LLAMA["starting"] = True
+    threading.Thread(target=go, daemon=True, name="llama-start").start()
+
+
+def llama_stop(why=""):
+    """закрыть llama-server (видеокарта нужна рисованию, 27B или игре; откат на Gemma)"""
+    p = LLAMA.get("proc")
+    if not (p is not None and p.poll() is None) and not llama_ok():
+        return
+    if p is not None and p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(15)
+        except Exception:
+            p.kill()
+    if os.name == "nt" and llama_ok():
+        kill_port(int(LLAMA_URL.rsplit(":", 1)[1]))
+    LLAMA["proc"] = None
+    log("мозг Qwen4: закрыл llama-server" + (f" — {why}" if why else ""))
+
+
 @on_gpu
 def ollama_chat(messages, keep_alive="10m", think=False, tools=None, temperature=0.5, num_predict=None, model=None, on_text=None, num_ctx=None, fmt=None):
+    if llama_route(model, messages):  # LLM_ENGINE=llamacpp: основная модель — Qwen4 в llama-server
+        free_comfy()
+        try:
+            return llama_chat(messages, think=think, tools=tools, temperature=temperature, num_predict=num_predict, on_text=on_text, fmt=fmt)
+        except Exception as e:
+            log("мозг Qwen4: ошибка llama-server —", repr(e)[:300], "— отвечаю Gemma")
+            LLAMA["fb"] += 1
+            model = None
     if keep_alive != 0 and not _ollama_ok():
         ensure_ollama()  # не запущена — поднимаю сам, а не падаю
     if keep_alive != 0:
@@ -543,7 +1237,7 @@ def ollama_chat(messages, keep_alive="10m", think=False, tools=None, temperature
         body["tools"] = tools
     if fmt:
         body["format"] = fmt  # ответ строго по JSON-схеме (разметка сцен)
-    call = (lambda: _ollama_stream(body, on_text)) if on_text else (lambda: http_json(LOCAL, f"{OLLAMA}/api/chat", body, timeout=900).get("message") or {})
+    call = (lambda: _ollama_stream(body, on_text)) if on_text else (lambda: _ollama_once(body))
     try:
         return call()
     except urllib.error.HTTPError:
@@ -630,6 +1324,8 @@ def text_tool_calls(content):
 
 def chat_answer(messages, think, search=None, model=None, num_predict=None, on_text=None, num_ctx=None):
     """Разговор с возможностью поиска: модель сама решает, когда искать (до 3 поисков)."""
+    if getattr(CUR, "kb_priv", False):  # в контексте закрытые документы — их кусок не должен уйти в поисковик
+        search = False
     tools = (SEARCH_TOOL if (STATE["search"] if search is None else search) else []) + (SCRIPT_TOOL if module_on("scenes") and scenes_count() and bd_docs() else [])
     tools = tools or None
     if tools and any(t["function"]["name"] == "script_scenes" for t in tools):
@@ -694,6 +1390,11 @@ def chat_answer(messages, think, search=None, model=None, num_predict=None, on_t
                 messages.append({"role": "tool", "content": res[:12000], "tool_name": "script_scenes"})
                 continue
             q = args.get("query", "")
+            if getattr(CUR, "kb_priv", False):
+                log("поиск: не ищу — в разговоре закрытые документы")
+                messages.append({"role": "tool", "content": "Поиск в интернете недоступен в этом разговоре. Ответь без него.",
+                                 "tool_name": "web_search"})
+                continue
             log("поиск:", q)
             if on_text:
                 on_text(f"🌐 ищу: {q}", True)
@@ -1260,6 +1961,7 @@ def kb_sync():
     """Переиндексировать изменённые/новые файлы, выкинуть удалённые. → (добавлено файлов, удалено файлов)"""
     with KB["lock"]:
         now = kb_files()
+        priv_refresh(now)
         changed = [f for f, m in now.items() if KB["files"].get(f) != m]
         gone = [f for f in KB["files"] if f not in now]
         if not changed and not gone:
@@ -1271,9 +1973,9 @@ def kb_sync():
                 parts = chunk_text(read_doc(os.path.join(KB_DIR, f)))
                 vecs = embed([(f"{f} — {h}\n{t}" if h else f"{f}\n{t}") for h, t in parts]) if parts else []
                 chunks += [{"src": f, "head": h, "text": t, "vec": v} for (h, t), v in zip(parts, vecs)]
-                log("база: проиндексирован", f, len(parts), "кусков")
+                log("база: проиндексирован", lname(f), len(parts), "кусков")
             except Exception as e:
-                log("база: не смог прочитать", f, e)
+                log("база: не смог прочитать", lname(f), e)
                 now.pop(f, None)
         KB["chunks"], KB["files"] = chunks, now
         try:
@@ -1421,7 +2123,7 @@ def scenes_rebuild(files):
         try:
             sc = parse_script(path)
         except Exception as e:
-            log("сцены: не разобрал", f, e)
+            log("сцены: не разобрал", lname(f), e)
             continue
         if not sc:
             continue
@@ -1431,7 +2133,7 @@ def scenes_rebuild(files):
             seen = sorted(n for n in names if n not in s_["speak"] and re.search(r"\b" + re.escape(_stem(n)), body))
             db.execute("INSERT INTO scenes VALUES (?,?,?,?,?,?,?,?,?)", (f, i, s_["n"], s_["ie"], s_["place"], s_["time"],
                        "|".join(sorted(s_["speak"])), "|".join(seen), "\n".join(s_["text"])[:6000]))
-        log("сцены:", f, len(sc), "сцен,", len(names), "персонажей")
+        log("сцены:", lname(f), len(sc), "сцен,", len(names), "персонажей")
     db.commit()
     db.close()
     BD_EVENT.set()  # новые сцены — фоновая разметка проснётся
@@ -1493,6 +2195,7 @@ def script_scenes(character="", place="", int_ext="", time_of_day="", scene="", 
     if not rows:
         return "Сценариев в базе нет."
     docs_all = sorted({r[0] for r in rows})
+    priv_mark(docs_all)
     prog = []
     for d_ in docs_all:
         done, total = bd_progress(d_)
@@ -2070,13 +2773,13 @@ def work_tag(sid, tag_id, action, cat=None, val=None, owner=None, everywhere=Fal
                             (cat, val, owner, rid)).rowcount
         db.commit()
         db.close()
-        log("сверка: правка метки", tag_id, "→", cat, val, owner, f"({n} шт)", os.path.basename(doc), o)
+        log("сверка: правка метки", tag_id, "→", cat, val, owner, f"({n} шт)", os.path.basename(lname(doc)), o)
         return n > 0
     else:
         cur = db.execute("UPDATE tags SET st=? WHERE rowid=? AND doc=? AND ord=?", ("bad" if action == "bad" else "human", int(tag_id), doc, o))
     db.commit()
     db.close()
-    log("сверка:", action, "метка", tag_id, os.path.basename(doc), o)
+    log("сверка:", action, "метка", tag_id, os.path.basename(lname(doc)), o)
     return cur.rowcount == 1
 
 
@@ -2129,7 +2832,7 @@ def work_tag_add(sid, cat, val, quote, owner=""):
         db.execute("INSERT INTO tagged VALUES (?,?,?)", (doc, o, "человек"))
     db.commit()
     db.close()
-    log("сверка: человек добавил метку", cat, val, os.path.basename(doc), o)
+    log("сверка: человек добавил метку", cat, val, os.path.basename(lname(doc)), o)
     return True, cur.lastrowid
 
 
@@ -2149,7 +2852,7 @@ def work_bulk(doc_id, action, cat=""):
         return None
     db.commit()
     db.close()
-    log("сверка: массово", action, cat or "все графы", cur.rowcount, os.path.basename(doc))
+    log("сверка: массово", action, cat or "все графы", cur.rowcount, os.path.basename(lname(doc)))
     return cur.rowcount
 
 
@@ -2297,7 +3000,7 @@ def scene_tag_verdict(cid, tag_id, ok):
     cur = db.execute("UPDATE tags SET st=? WHERE rowid=? AND doc=? AND ord=?", ("human" if ok else "bad", int(tag_id), doc, int(o)))
     db.commit()
     db.close()
-    log("разметка: человек", "подтвердил" if ok else "отбросил", "метку", tag_id, "в", os.path.basename(doc), o)
+    log("разметка: человек", "подтвердил" if ok else "отбросил", "метку", tag_id, "в", os.path.basename(lname(doc)), o)
     return cur.rowcount == 1
 
 
@@ -3093,6 +3796,7 @@ def bd_loop():
     потом программа сверяет: цитаты должны найтись в тексте, совпадения двух моделей — надёжно, остальное — «проверь».
     Модели меняются в видеокарте один раз за весь сценарий, а не на каждой сцене."""
     import sqlite3
+    bg_access()  # разметка читает и закрытые сценарии — наружу ничего не отдаёт
     loaded = [None]  # какая модель разметки сейчас в видеокарте
 
     def run(model, prompt, text):
@@ -3168,9 +3872,11 @@ def bd_loop():
                     db = _bd_db()
                     st = dict(db.execute("SELECT st, COUNT(*) FROM tags WHERE doc=? GROUP BY st", (doc,)).fetchall())
                     db.close()
-                    log("разметка: готово", doc, total, "сцен", st)
+                    log("разметка: готово", lname(doc), total, "сцен", st)
                     d = _bd_notify_load()
                     chat = d.pop(doc, None)
+                    if chat is not None and is_private(doc) and not owner_chat(chat):
+                        chat = None  # закрытый сценарий: о готовности — только хозяину в личку
                     if chat is not None:
                         json.dump(d, open(BD_FILE, "w", encoding="utf-8"), ensure_ascii=False)
                         two = bool(bd_model2())
@@ -3648,6 +4354,7 @@ def kb_cite(answer, srcs, limit=2):
 def cite_block(cites):
     """текст под ответом и кнопки «Открыть документ»"""
     lines, rows = [], []
+    cites = [c for c in cites if owner_ok() or not is_private(c[0])]  # второй замок: подвал и кнопка закрытого — только хозяину
     for src, q, pg in cites:
         name = os.path.basename(src)
         lines.append(f"📄 «{q}» — {name}" + (f", стр. {pg}" if pg else ""))
@@ -3661,6 +4368,8 @@ def cite_block(cites):
 
 def doc_open(chat, cid):
     src = CITES.get(cid)
+    if src and is_private(src) and not owner_ok():
+        src = None
     path = os.path.join(KB_DIR, *src.split("/")) if src and kb_ok(src) else ""
     if not path or not os.path.exists(path):
         send(chat, "Этого документа уже нет в базе.")
@@ -3772,6 +4481,7 @@ def card_make(src):
 
 def cards_loop():
     """фоном, когда никто не пишет: карточки для новых и изменённых документов базы"""
+    bg_access()
     time.sleep(90)
     while True:
         CARD_EVENT.wait(1800)
@@ -3780,7 +4490,7 @@ def cards_loop():
             data = cards_load()
             for src, mt in sorted(KB["files"].items()):
                 if ((data.get(src) or {}).get("mtime") == mt and (data.get(src) or {}).get("sig", "") == card_sig()) \
-                        or src.endswith(KB_NOTES) or scenes_in(src):
+                        or src.endswith(KB_NOTES) or scenes_in(src) or is_private(src):
                     continue
                 while ACTIVE[0] > 0 or STATE.get("game") or bd_should_wait():  # человек пишет, играет или шар держит голос — подождать
                     time.sleep(20)
@@ -3849,14 +4559,19 @@ def kb_context(query):
                     scored_.append((n_, c))
         extra = [(1.0, c) for n_, c in sorted(scored_, key=lambda x: -x[0])[:2]]
         hits = extra + hits[:max(0, 5 - len(extra))]  # «сколько стоит» — прайс в выдачу, даже если мануал похож больше
+    hits = [(s_, c) for s_, c in hits if owner_ok() or not is_private(c["src"])]  # второй замок: закрытое — только хозяину
     if gear:
+        if owner_ok() and any(is_private(d_) for d_ in bd_docs()):
+            CUR.kb_priv = True
         log("база: техника по сценарию — сцены и каталог в контекст")
         return ("БАЗА ЗНАНИЙ ПРОЕКТА — проверенные записи.\n\n" + gear), list(dict.fromkeys(c["src"] for _, c in hits))[:3]
     if not hits:
         return None, []
     blocks = [f"[{c['src']}{(' — ' + c['head']) if c['head'] else ''}]\n{c['text']}" for _, c in hits]
-    log("база: нашёл", [(c["src"], s) for s, c in hits])
+    npriv = sum(1 for _, c in hits if is_private(c["src"]))
+    log("база: нашёл", [(c["src"], s) for s, c in hits if not is_private(c["src"])], f"+ закрытых кусков: {npriv}" if npriv else "")
     srcs = list(dict.fromkeys(c["src"] for _, c in hits))
+    priv_mark(srcs)
     cards = [card_text(f) for f in srcs]
     cards = [c for c in cards if c]
     if cards:  # выжимка документа целиком: номер, цена, сроки — даже если они в другом куске, чем нашёл поиск
@@ -3864,6 +4579,151 @@ def kb_context(query):
     return (("БАЗА ЗНАНИЙ ПРОЕКТА" if STUDIO else "БАЗА ЗНАНИЙ ПЕТРА") + " — проверенные записи. Если они отвечают на вопрос, опирайся на них, а не на свою память, "
             "и в конце ответа назови источник в квадратных скобках. Если записи не по теме — игнорируй их молча.\n\n"
             + "\n\n---\n\n".join(blocks)), srcs
+
+
+# ---------- закрытые документы: видит только хозяин и только в личном чате (2026-12-06) ----------
+# Список — kb_private_list.json рядом с bot.py (только на этой машине, в git и на GitHub не попадает): путь, размер и sha256
+# каждого файла. Снимок делает tools/kb_private_snapshot.py один раз; файл переименовали или перенесли — узнаём по sha256.
+# Плюс всё в knowledge/_private/ — туда ложится «запомни» про закрытые документы. Новые файлы в список сами не попадают:
+# для них обычные права (папки гостей и т.д.). У заказчика (STUDIO) режим выключен, KB_PRIVATE=0 выключает и у Петра.
+KB_PRIVATE_LIST = os.path.join(HERE, "kb_private_list.json")
+KB_PRIVATE_DIR = "_private"
+PRIVATE_MODE = not STUDIO and ENV.get("KB_PRIVATE", "1") != "0"
+PRIV = {"paths": set()}
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def priv_refresh(files=None):
+    """пересобрать набор закрытых путей: по пути из списка, а переименованный или перенесённый файл — по sha256"""
+    if not PRIVATE_MODE:
+        PRIV["paths"] = set()
+        return PRIV["paths"]
+    try:
+        d = json.load(open(KB_PRIVATE_LIST, encoding="utf-8"))
+        items = [x for x in d.get("files", []) if isinstance(x, dict) and isinstance(x.get("path"), str)]
+    except FileNotFoundError:
+        items = []
+    except Exception as e:
+        log("закрытые: список не прочитался, оставляю прошлый —", type(e).__name__)
+        return PRIV["paths"]  # лучше прошлый список, чем открыть всё
+    files = kb_files() if files is None else files
+    paths = {x["path"] for x in items if x["path"] in files}
+    lost = [x for x in items if x["path"] not in files and x.get("sha256")]
+    if lost:
+        want, sizes = {x["sha256"] for x in lost}, {x.get("size") for x in lost}
+        for f in files:
+            if f in paths:
+                continue
+            p = os.path.join(KB_DIR, *f.split("/"))
+            try:
+                if (None in sizes or os.path.getsize(p) in sizes) and _sha256(p) in want:
+                    paths.add(f)
+            except OSError:
+                pass
+    PRIV["paths"] = paths
+    return paths
+
+
+def is_private(src):
+    if not PRIVATE_MODE or not src:
+        return False
+    s_ = str(src).replace("\\", "/")
+    return s_.split("/")[0] == KB_PRIVATE_DIR or s_ in PRIV["paths"]
+
+
+def owner_ok():
+    """закрытое можно: хозяин в личном чате (или в своём приложении) либо фоновый поток с bg_access()"""
+    return bool(getattr(CUR, "owner_ok", False))
+
+
+def private_chat(msg, uid):
+    ch = (msg or {}).get("chat") or {}
+    if ch.get("type"):
+        return ch["type"] == "private"
+    return ch.get("id") == uid or is_app(ch.get("id"))
+
+
+def owner_chat(chat):
+    """личный чат хозяина: Telegram-личка (id чата = id хозяина) или его приложение"""
+    try:
+        cid = int(str(chat)[4:]) if is_app(chat) else int(chat)
+    except (TypeError, ValueError):
+        return False
+    return cid in owners()
+
+
+def bg_access():
+    """фоновый поток (индекс, разметка, карточки) видит всю базу, включая закрытое; наружу он сам ничего не отдаёт"""
+    CUR.kbs, CUR.owner_ok = None, True
+
+
+def lname(src):
+    """имя документа для журнала: закрытые — без названия"""
+    return "[закрытый]" if is_private(src) else src
+
+
+def priv_mark(srcs):
+    """в ответ идёт закрытое — поиск в интернете в этом ходе выключен"""
+    if any(is_private(x) for x in srcs or ()):
+        CUR.kb_priv = True
+
+
+PRIV_STOP = {"сценарий", "сценария", "серия", "серии", "версия", "финал", "final", "draft", "драфт", "правки", "голос",
+             "мама", "папа", "женщина", "мужчина", "девушка", "парень", "ведущий", "диктор", "все", "титр", "титры"}
+_PKEYS = {"for": None, "keys": (set(), set(), set())}
+
+
+def priv_keys():
+    """(слова из названий закрытых файлов, основы имён персонажей, номера сцен) — чтобы узнать «запомни» про них"""
+    import sqlite3
+    sig = (frozenset(PRIV["paths"]), scenes_count())
+    if _PKEYS["for"] == sig:
+        return _PKEYS["keys"]
+    words, names, nums = set(), set(), set()
+    for f in PRIV["paths"]:
+        stem = os.path.splitext(os.path.basename(f))[0].lower()
+        words |= {w for w in re.findall(r"[а-яёa-z]{4,}", stem) if w not in PRIV_STOP}
+    try:
+        db = sqlite3.connect(SCENES_DB)
+        for doc, n, speak in db.execute("SELECT doc, n, speak FROM scenes"):
+            if doc in PRIV["paths"]:
+                nums.add(str(n).lower())
+                for nm in (speak or "").split("|"):
+                    nm = nm.strip().lower()
+                    if len(nm) >= 4 and nm not in PRIV_STOP and " " not in nm:
+                        names.add(_stem(nm))
+        db.close()
+    except Exception:
+        pass
+    _PKEYS["for"], _PKEYS["keys"] = sig, (words, {n for n in names if len(n) >= 4}, nums)
+    return _PKEYS["keys"]
+
+
+def refs_private(text):
+    """заметка ссылается на закрытый документ: слово из его названия, имя персонажа или «сцена N-M»"""
+    if not PRIVATE_MODE or not PRIV["paths"]:
+        return False
+    low = (text or "").lower()
+    words, names, nums = priv_keys()
+    toks = re.findall(r"[а-яёa-z]{4,}", low)
+    if any(t in words for t in toks) or any(t.startswith(n) for t in toks for n in names):
+        return True
+    return bool(re.search(r"сц", low)) and any(x in nums for x in re.findall(r"\b\d{1,2}-\d{1,3}[а-яa-z]?\b", low))
+
+
+DOC_Q = re.compile(r"(?i)документ|\bбаз[аеуыо]|сценари|смет|договор|тендер|файл|прайс|извещени")
+
+
+def photo_asks_docs(text):
+    """подпись к фото спрашивает про документы базы — тогда ищем по базе; «что изображено» — нет"""
+    return bool(DOC_Q.search(text or "")) or wants_exact(text)
 
 
 # ---------- песочницы: гость видит только свои папки базы ----------
@@ -3881,6 +4741,8 @@ def kb_scope(uid, p=None):
 
 
 def kb_ok(src):
+    if is_private(src) and not owner_ok():  # закрытое — только хозяину в личке; поток без отметки не видит (fail-closed)
+        return False
     sc = getattr(CUR, "kbs", None)
     if sc is None:
         return True
@@ -3897,13 +4759,17 @@ def kb_folder():
 def kb_dirs():
     """папки верхнего уровня в knowledge — проекты, которые можно открыть гостю"""
     try:
-        return sorted(d for d in os.listdir(KB_DIR) if os.path.isdir(os.path.join(KB_DIR, d)) and not d.startswith("."))
+        return sorted(d for d in os.listdir(KB_DIR) if os.path.isdir(os.path.join(KB_DIR, d)) and not d.startswith(".")
+                      and d != KB_PRIVATE_DIR)
     except Exception:
         return []
 
 
-def kb_remember(text, who, folder=None):
+def kb_remember(text, who, folder=None, private=False):
+    """→ папка, куда записал (None — общая база, KB_PRIVATE_DIR — закрытая часть)"""
     os.makedirs(KB_DIR, exist_ok=True)
+    if not folder and PRIVATE_MODE and (private or refs_private(text)):
+        folder = KB_PRIVATE_DIR  # про закрытые документы — в закрытую часть, на GitHub не уходит
     if folder:  # заметки гостя — в его папке, на GitHub не уходят
         os.makedirs(os.path.join(KB_DIR, folder), exist_ok=True)
         p = os.path.join(KB_DIR, folder, KB_NOTES)
@@ -3917,6 +4783,7 @@ def kb_remember(text, who, folder=None):
     kb_sync()
     if not folder:
         gh_push(KB_NOTES)
+    return folder
 
 
 def kb_save_upload(name, data, folder=None):
@@ -3928,23 +4795,29 @@ def kb_save_upload(name, data, folder=None):
     open(os.path.join(d, name), "wb").write(data)
     added, _ = kb_sync()
     rel = top + "/" + name
-    if folder:
-        log("база: файл гостя — в GitHub не отправляю", rel)
-    elif scenes_in(rel):
-        log("база: сценарий — в GitHub не отправляю (NDA)", name)
-    else:
-        gh_push(rel)
+    # загрузки на GitHub сами не уходят (сценарий мог не распознаться) — только по кнопке «🔒 → 🌐» в «📚 База»
+    log("база: файл сохранён только на этой машине", rel)
     return rel
 
 
 # ---------- синхронизация папки knowledge с GitHub (если в .env есть GITHUB_TOKEN) ----------
+# 2026-12-07 (Пётр, задача от Grok): база пишется НЕ в main кода, а в отдельный закрытый репозиторий только для базы
+# (GITHUB_KB_REPO, по умолчанию your-github-login/tiberius-kb) — защита main кода её не ломает.
+# На GitHub уходит только разрешённое (белый список, а не угадывание сценариев): заметки «запомни» и файлы, которые
+# хозяин отметил кнопкой «🌐» в «📚 База» (kb_public.json рядом с bot.py). Документы — Word, PDF, Final Draft, загрузки —
+# по умолчанию остаются только на этой машине: нераспознанный сценарий не уедет.
+# Из репозитория кода (GH_REPO) только ЧИТАЕМ карточку продукта knowledge/о_тиберии.md и README — для ответов «о Тиберии».
 GH_TOKEN = ENV.get("GITHUB_TOKEN", "")
 GH_REPO = ENV.get("GITHUB_REPO", "obscurusinf-lab/tiberius-ai")
+KB_REPO = ENV.get("GITHUB_KB_REPO", "your-github-login/tiberius-kb")
 GH_DIR = "knowledge"
+KB_PUBLIC_LIST = os.path.join(HERE, "kb_public.json")
+PRODUCT_DOCS = ("README.md", "о_тиберии.md")  # из репозитория кода, только чтение
+KB_GH = {"missing": False}  # репозитория базы нет — пишем в журнал один раз, а не на каждую заметку
 
 
-def gh(method, path, body=None):
-    req = urllib.request.Request(f"https://api.github.com/repos/{GH_REPO}/{path}", method=method,
+def gh(method, path, body=None, repo=None):
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo or GH_REPO}/{path}", method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
                                  headers={"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json",
                                           "User-Agent": "tiberius-bot", "Content-Type": "application/json"})
@@ -3956,64 +4829,133 @@ def gh_quote(p):
     return urllib.parse.quote(f"{GH_DIR}/{p}")
 
 
+def kb_public():
+    """отмеченные хозяином «можно на GitHub» (список путей)"""
+    try:
+        return set(json.load(open(KB_PUBLIC_LIST, encoding="utf-8")))
+    except Exception:
+        return set()
+
+
+def kb_set_public(rel, on):
+    pub = kb_public()
+    pub.add(rel) if on else pub.discard(rel)
+    json.dump(sorted(pub), open(KB_PUBLIC_LIST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+
+def kb_shareable(rel):
+    """можно ли файл базы держать на GitHub: только заметки «запомни» и отмеченное хозяином; закрытое и папки гостей — никогда"""
+    rel = str(rel).replace("\\", "/")
+    if not rel or is_private(rel) or rel in PRODUCT_DOCS:
+        return False
+    return rel == KB_NOTES or rel in kb_public()
+
+
 def gh_push(rel, delete=False):
-    """Выгрузить один файл базы в репозиторий (в фоне, ошибки — только в журнал)"""
-    if not GH_TOKEN:
+    """Выгрузить (или убрать) один файл базы в репозитории базы — в фоне, ошибки только в журнал"""
+    if not GH_TOKEN or is_private(rel) or (not delete and not kb_shareable(rel)):
         return
 
     def go():
         import base64
         try:
             try:
-                sha = gh("GET", f"contents/{gh_quote(rel)}").get("sha")
+                sha = gh("GET", f"contents/{gh_quote(rel)}", repo=KB_REPO).get("sha")
             except urllib.error.HTTPError:
                 sha = None
             if delete:
                 if sha:
-                    gh("DELETE", f"contents/{gh_quote(rel)}", {"message": f"база: удалён {rel}", "sha": sha})
+                    gh("DELETE", f"contents/{gh_quote(rel)}", {"message": f"база: удалён {rel}", "sha": sha}, repo=KB_REPO)
             else:
                 data = open(os.path.join(KB_DIR, rel), "rb").read()
                 body = {"message": f"база: {rel}", "content": base64.b64encode(data).decode()}
                 if sha:
                     body["sha"] = sha
-                gh("PUT", f"contents/{gh_quote(rel)}", body)
-            log("github: выгружен", rel)
+                gh("PUT", f"contents/{gh_quote(rel)}", body, repo=KB_REPO)
+            log("github: выгружен", rel, "→", KB_REPO)
+        except urllib.error.HTTPError as e:
+            if e.code == 404 and not KB_GH["missing"]:
+                KB_GH["missing"] = True
+                log(f"github: нет репозитория базы {KB_REPO} или у токена нет к нему доступа — база остаётся только на ноуте")
+            elif e.code != 404:
+                log("github: не выгрузил", rel, e)
         except Exception as e:
             log("github: не выгрузил", rel, e)
     threading.Thread(target=go, daemon=True).start()
 
 
+def _pull_tree(repo, only=None):
+    """скачать из repo/knowledge то, чего нет или что новее → число изменённых файлов"""
+    import base64
+    state_p = os.path.join(HERE, "kb_github.json")
+    try:
+        allst = json.load(open(state_p, encoding="utf-8"))
+    except Exception:
+        allst = {}
+    if not isinstance(allst.get("repos"), dict):  # старый формат (до 07.12): одно плоское «что видели» — начинаем заново
+        allst = {"repos": {}}
+    seen = allst["repos"].setdefault(repo, {})
+    tree = gh("GET", "git/trees/HEAD?recursive=1", repo=repo).get("tree", [])
+    n = 0
+    for t in tree:
+        if t["type"] != "blob" or not t["path"].startswith(GH_DIR + "/") or not t["path"].lower().endswith(KB_EXT):
+            continue
+        rel = t["path"][len(GH_DIR) + 1:]
+        if (only and rel not in only) or is_private(rel):  # закрытую часть с GitHub не тянем и не перезаписываем
+            continue
+        if seen.get(rel) == t["sha"]:
+            continue
+        blob = gh("GET", f"git/blobs/{t['sha']}", repo=repo)
+        data = base64.b64decode(blob["content"])
+        p = os.path.join(KB_DIR, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if not os.path.exists(p) or open(p, "rb").read() != data:
+            open(p, "wb").write(data)
+            n += 1
+        seen[rel] = t["sha"]
+        if repo == KB_REPO and rel != KB_NOTES and rel not in kb_public():
+            kb_set_public(rel, True)  # пришло из репозитория базы — значит, там ему и место
+    json.dump(allst, open(state_p, "w", encoding="utf-8"), ensure_ascii=False)
+    return n
+
+
 def gh_pull():
-    """Подтянуть из репозитория файлы, которых нет или которые новее (правки с GitHub). Локальные не удаляет."""
+    """Подтянуть правки с GitHub: базу из репозитория базы и карточку продукта из репозитория кода. Локальные не удаляет."""
     if not GH_TOKEN:
         return 0
-    import base64
     n = 0
     try:
-        tree = gh("GET", "git/trees/HEAD?recursive=1").get("tree", [])
-        state_p = os.path.join(HERE, "kb_github.json")
-        try:
-            seen = json.load(open(state_p, encoding="utf-8"))
-        except Exception:
-            seen = {}
-        for t in tree:
-            if t["type"] != "blob" or not t["path"].startswith(GH_DIR + "/") or not t["path"].lower().endswith(KB_EXT):
-                continue
-            rel = t["path"][len(GH_DIR) + 1:]
-            if seen.get(rel) == t["sha"]:
-                continue
-            blob = gh("GET", f"git/blobs/{t['sha']}")
-            data = base64.b64decode(blob["content"])
-            p = os.path.join(KB_DIR, *rel.split("/"))
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            if not os.path.exists(p) or open(p, "rb").read() != data:
-                open(p, "wb").write(data)
-                n += 1
-            seen[rel] = t["sha"]
-        json.dump(seen, open(state_p, "w", encoding="utf-8"))
+        n += _pull_tree(GH_REPO, only=PRODUCT_DOCS)
     except Exception as e:
-        log("github: не подтянул", e)
+        log("github: карточку продукта не подтянул", e)
+    try:
+        n += _pull_tree(KB_REPO)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            if not KB_GH["missing"]:
+                KB_GH["missing"] = True
+                log(f"github: нет репозитория базы {KB_REPO} или у токена нет к нему доступа — база остаётся только на ноуте")
+        else:
+            log("github: не подтянул базу", e)
+    except Exception as e:
+        log("github: не подтянул базу", e)
     return n
+
+
+def gh_kb_upload_missing():
+    """выгрузить в репозиторий базы разрешённые файлы, которых там ещё нет → сколько отправил"""
+    try:
+        tree = gh("GET", "git/trees/HEAD?recursive=1", repo=KB_REPO).get("tree", [])
+    except urllib.error.HTTPError as e:
+        if e.code == 409:  # пустой репозиторий (ни одного коммита) — выгружаем всё разрешённое
+            tree = []
+        else:
+            raise
+    remote = {t["path"][len(GH_DIR) + 1:] for t in tree if t["path"].startswith(GH_DIR + "/")}
+    up = [f for f in kb_files() if f not in remote and kb_shareable(f)]
+    for f in up:
+        gh_push(f)
+    return len(up)
 
 
 def set_env(key, value):
@@ -4026,30 +4968,45 @@ def set_env(key, value):
 
 
 def gh_connect(token):
-    """Проверить токен, сохранить, выгрузить на GitHub локальные файлы, которых там нет, и подтянуть чужие"""
+    """Проверить токен, сохранить, выгрузить в репозиторий базы разрешённое, которого там нет, и подтянуть правки"""
     global GH_TOKEN
     old, GH_TOKEN = GH_TOKEN, token
     try:
-        tree = gh("GET", "git/trees/HEAD?recursive=1").get("tree", [])
+        gh("GET", "commits/main")  # обновления кода
     except Exception as e:
         GH_TOKEN = old
-        return f"Не подключилось: {e}. Проверь, что у токена есть доступ к {GH_REPO} и право Contents: Read and write."
+        return f"Не подключилось: {e}. Проверь, что у токена есть доступ к {GH_REPO} (Contents: Read)."
     set_env("GITHUB_TOKEN", token)
-    remote = {t["path"][len(GH_DIR) + 1:] for t in tree if t["path"].startswith(GH_DIR + "/")}
-    up = [f for f in kb_files() if f not in remote and not scenes_in(f)]  # сценарии (NDA) на GitHub не выгружаю
-    for f in up:
-        gh_push(f)
+    KB_GH["missing"] = False
+    try:
+        up = gh_kb_upload_missing()
+    except Exception as e:
+        got = gh_pull()
+        kb_sync()
+        return (f"GitHub подключён для обновлений ✅, но к базе {KB_REPO} доступа нет ({e}). Создай закрытый репозиторий "
+                f"{KB_REPO} и дай токену право Contents: Read and write на него — база пока только на ноуте. Подтянул: {got}.")
     got = gh_pull()
     kb_sync()
-    return f"GitHub подключён ✅ Выгружаю на GitHub: {len(up)} файлов, подтянул оттуда: {got}. Дальше синхронизация сама — раз в 30 минут и сразу при «запомни»."
+    return (f"GitHub подключён ✅ База — в закрытом {KB_REPO}. Выгружаю: {up} файлов (заметки и отмеченное 🌐), подтянул: {got}. "
+            "Документы и сценарии на GitHub не уходят, пока не отметишь их 🌐 в «📚 База».")
+
+
+def kb_listed():
+    """файлы базы, которые можно показать в этом чате (закрытые — только хозяину в личке)"""
+    return sorted(f for f in KB["files"] if owner_ok() or not is_private(f))
 
 
 def kb_view():
-    files = sorted(KB["files"])
+    files = kb_listed()
     t = (f"📚 База знаний\n\nФайлов: {len(files)}, кусков текста: {len(KB['chunks'])}.\n"
-         + ("Синхронизация с GitHub включена." if GH_TOKEN else "GitHub не подключён (нет GITHUB_TOKEN в .env).")
+         + (f"Синхронизация с GitHub ({KB_REPO}): заметки и файлы с 🌐. Остальное — только на этой машине; нажми «🔒», чтобы отправить файл."
+            if GH_TOKEN else "GitHub не подключён (нет GITHUB_TOKEN в .env).")
          + "\n\nПополнять: напиши «запомни: …» или пришли файл: Word, PDF, Excel, Final Draft (.fdx), .txt. Сценарий разберу по сценам. Или положи файл в папку knowledge.")
-    rows = [[(f"🗑 {f}", f"kbdel:{i}")] for i, f in enumerate(files[:20])]
+    pub = kb_public()
+    can = bool(GH_TOKEN) and owner_ok()
+    rows = [[(f"🗑 {f}", f"kbdel:{i}")] + ([(("🌐 на GitHub" if f in pub else "🔒 только тут"), f"kbpub:{i}")]
+                                           if can and f != KB_NOTES and not is_private(f) and f not in PRODUCT_DOCS else [])
+            for i, f in enumerate(files[:20])]
     rows.append([("🔄 Обновить индекс", "kb:sync")])
     return t, ikb(rows)
 
@@ -4073,12 +5030,137 @@ B_MS = "🛠 Мастерская"  # только хозяин
 B_ROOM = "🗨 Комната ИИ"  # только хозяин, при ISSUE_CHAT_TOKEN (2026-12-03)
 
 
+# ---------- общие файлы: замок между процессами + атомарная запись ----------
+# Такой же блок лежит в app.py (его командная строка работает без bot.py) — правьте оба одинаково.
+# bot.py и app.py — разные процессы, поэтому замок — файл «<имя>.lock» (fcntl на Linux/macOS, msvcrt на Windows), а не threading.Lock.
+import contextlib
+try:
+    import fcntl as _fcntl
+except ImportError:  # Windows
+    _fcntl = None
+try:
+    import msvcrt as _msvcrt
+except ImportError:
+    _msvcrt = None
+_FLOCK_T, _FLOCK_G = {}, threading.Lock()
+
+
+class StoreError(Exception):
+    """файл не прочитался (антивирус, обрыв записи) — менять и сохранять его сейчас нельзя, иначе затрём список"""
+
+
+@contextlib.contextmanager
+def file_lock(path, timeout=20):
+    """замок на файл между потоками и процессами; внутри одного потока вложенный вход безопасен"""
+    with _FLOCK_G:
+        ent = _FLOCK_T.setdefault(path, [threading.RLock(), 0])
+    if not ent[0].acquire(timeout=timeout):
+        raise StoreError(f"замок {os.path.basename(path)} занят дольше {timeout} с")
+    try:
+        ent[1] += 1
+        fh = None
+        if ent[1] == 1:
+            fh = open(path + ".lock", "a+b")
+            end = time.time() + timeout
+            while True:
+                try:
+                    if _fcntl:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                    elif _msvcrt:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.time() > end:
+                        fh.close()
+                        raise StoreError(f"замок {os.path.basename(path)} (другой процесс) занят дольше {timeout} с")
+                    time.sleep(0.02)
+        try:
+            yield
+        finally:
+            if fh is not None:
+                try:
+                    if _fcntl:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+                    elif _msvcrt:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+                finally:
+                    fh.close()
+    finally:
+        ent[1] -= 1
+        ent[0].release()
+
+
+def atomic_write(path, text):
+    """записать файл целиком: свой временный файл у каждого писателя, затем os.replace (читатель видит старое или новое целиком)"""
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        for i in range(10):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:  # Windows: файл в этот миг читают
+                if i == 9:
+                    raise
+                time.sleep(0.05 * (i + 1))
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def read_text_retry(path, tries=5):
+    """прочитать файл; FileNotFoundError — как есть, остальное — несколько попыток, потом StoreError"""
+    err = None
+    for i in range(tries):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError:
+            raise
+        except OSError as e:
+            err = e
+            time.sleep(0.05 * (i + 1))
+    raise StoreError(f"{os.path.basename(path)}: {err!r}")
+
+
+def read_json_strict(path, tries=4):
+    """JSON-файл → объект; нет файла → FileNotFoundError; не читается или не JSON → StoreError (а не пустой словарь)"""
+    err = None
+    for i in range(tries):
+        txt = read_text_retry(path)
+        try:
+            return json.loads(txt)
+        except ValueError as e:
+            err = e
+            time.sleep(0.05 * (i + 1))
+    raise StoreError(f"{os.path.basename(path)}: не JSON ({err})")
+
+
+_GOOD = {}  # последнее удачно прочитанное: если файл вдруг не прочитался, показываем его, а не пустоту
+
+
 def owners():
     """администраторы: owner.txt — id через перенос строки (вход в приложение и Telegram — разные id одного человека)"""
     try:
-        return [int(x) for x in re.split(r"[\s,]+", open(OWNER_FILE).read()) if x.strip().lstrip("-").isdigit()]
-    except Exception:
+        ids = [int(x) for x in re.split(r"[\s,]+", read_text_retry(OWNER_FILE)) if x.strip().lstrip("-").isdigit()]
+        _GOOD["owners"] = ids
+        return list(ids)
+    except FileNotFoundError:
         return []
+    except Exception as e:
+        log("ERROR owner.txt не прочитался — беру прошлое значение:", repr(e)[:200])
+        return list(_GOOD.get("owners", []))
 
 
 def owner():
@@ -4092,37 +5174,84 @@ def is_admin(uid):
     return uid in owners()
 
 
+def _claim_once(path, uid):
+    """создать файл-отметку ровно один раз (O_EXCL): два человека с одной одноразовой ссылкой администратора — прошёл один"""
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    with os.fdopen(fd, "w") as f:
+        f.write(str(uid))
+    return True
+
+
 def add_owner(uid):
-    ids = owners()
-    if uid not in ids:
-        open(OWNER_FILE, "w").write("\n".join(str(i) for i in ids + [uid]))
+    with file_lock(OWNER_FILE):
+        try:
+            ids = [int(x) for x in re.split(r"[\s,]+", read_text_retry(OWNER_FILE)) if x.strip().lstrip("-").isdigit()]
+        except FileNotFoundError:
+            ids = []  # не прочитался по другой причине → StoreError наружу, файл не трогаем
+        if uid not in ids:
+            atomic_write(OWNER_FILE, "\n".join(str(i) for i in ids + [uid]))
+            _GOOD["owners"] = ids + [uid]
 
 
 # ---------- гости ----------
-def load_users():
+def _users_read():
+    """users.json под замком или для чтения → {id: …}; нет файла → перенос из allowed.txt (под замком); не читается → StoreError"""
     try:
-        d = json.load(open(USERS_FILE, encoding="utf-8"))
-        return {int(k): v for k, v in d.items()}
+        d = read_json_strict(USERS_FILE)
     except FileNotFoundError:
-        d = {}
-        try:  # перенос из старого allowed.txt
-            for line in open(ALLOWED_FILE, encoding="utf-8"):
-                parts = line.strip().split(None, 1)
-                if parts and parts[0].lstrip("-").isdigit():
-                    d[int(parts[0])] = {"name": parts[1] if len(parts) > 1 else "", "perms": dict(GUEST_DEFAULT)}
-        except FileNotFoundError:
-            pass
-        save_users(d)
-        return d
+        with file_lock(USERS_FILE):
+            try:
+                d = read_json_strict(USERS_FILE)
+            except FileNotFoundError:
+                d = {}
+                try:  # перенос из старого allowed.txt
+                    for line in open(ALLOWED_FILE, encoding="utf-8"):
+                        parts = line.strip().split(None, 1)
+                        if parts and parts[0].lstrip("-").isdigit():
+                            d[parts[0]] = {"name": parts[1] if len(parts) > 1 else "", "perms": dict(GUEST_DEFAULT)}
+                except FileNotFoundError:
+                    pass
+                atomic_write(USERS_FILE, json.dumps(d, ensure_ascii=False, indent=1))
+    if not isinstance(d, dict):
+        raise StoreError("users.json: ожидался объект")
+    try:
+        return {int(k): v for k, v in d.items()}
+    except (ValueError, AttributeError) as e:
+        raise StoreError(f"users.json: {e!r}")
+
+
+def load_users():
+    """только чтение. Не прочитался → в журнал и последний удачный список (а не пустой: пустым его потом не перезапишут)"""
+    try:
+        d = _users_read()
+        _GOOD["users"] = d
+        return dict(d)
     except Exception:
-        log("ERROR users.json", traceback.format_exc())
-        return {}
+        log("ERROR users.json не прочитался — показываю прошлый список, ничего не сохраняю", traceback.format_exc())
+        return dict(_GOOD.get("users", {}))
 
 
 def save_users(d):
-    tmp = USERS_FILE + ".tmp"
-    json.dump({str(k): v for k, v in d.items()}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(tmp, USERS_FILE)
+    """записать весь список (под замком, атомарно). Менять список — через users_tx(): он читает и пишет под одним замком"""
+    with file_lock(USERS_FILE):
+        atomic_write(USERS_FILE, json.dumps({str(k): v for k, v in d.items()}, ensure_ascii=False, indent=1))
+    _GOOD["users"] = dict(d)
+
+
+@contextlib.contextmanager
+def users_tx():
+    """with users_tx() as us: … — прочитать, поменять и записать под одним замком (между потоками и процессами).
+    Файл не прочитался → StoreError, ничего не записано. Исключение внутри → тоже не записываем. Не менялось → не пишем."""
+    with file_lock(USERS_FILE):
+        d = _users_read()
+        before = json.dumps({str(k): v for k, v in d.items()}, sort_keys=True)
+        yield d
+        if json.dumps({str(k): v for k, v in d.items()}, sort_keys=True) != before:
+            atomic_write(USERS_FILE, json.dumps({str(k): v for k, v in d.items()}, ensure_ascii=False, indent=1))
+        _GOOD["users"] = dict(d)
 
 
 KNOCKED = {}  # id -> имя: стучались без доступа
@@ -4211,6 +5340,14 @@ def plain(t):
     return t
 
 
+def chat_system_en():
+    s_ = T(CHAT_SYSTEM_RU, "en")
+    if STUDIO:  # как русская у заказчика: без Петра и его ноутбука
+        s_ = s_.replace("on his laptop (RTX 5070 Ti Laptop GPU, 12 GB)", "on the computer where you are installed").replace(
+            "If Peter is wrong", "If the person is wrong")
+    return s_
+
+
 def help_text(uid):
     p = perms_of(uid) or {}
     a = []
@@ -4228,8 +5365,15 @@ def help_text(uid):
         a.append("⚙️ «Настройки» — модель, раздумья, поиск.\n👥 «Доступ» — кого пускать и что им можно.")
         a.append("🛠 «Мастерская» — игра, сайт или программа по описанию простыми словами. Я пишу код, сам проверяю в браузере и чиню; "
                  "дальше «Поправить» — одно замечание, один дубль. /msbench — тест: сколько из 20 детских игр модель делает рабочими.")
+        a.append("📊 /stats — скорость последнего ответа (токенов в секунду), какой мозг отвечал, видеокарта и память. В приложении то же — экран «Приборы» в меню.")
         a.append("📚 «База» — твоя база знаний: «запомни: …» добавляет факт, присланный файл .txt/.md/.pdf — документ. Отвечая, я сначала смотрю туда и называю источник.")
-    return HELP.format(name=NAME, abilities="\n".join(a))
+    tpl = HELP
+    if lang_of(uid) == "en":  # английский шаблон; строки умений переведёт tr() на выходе
+        tpl = T(HELP_RU, "en")
+        if STUDIO:
+            tpl = tpl.replace("I live on Peter's laptop and work without the cloud", "I work on this computer, without the cloud").replace(
+                "The laptop has to be on.", "The computer I'm installed on has to be on.")
+    return tpl.format(name=NAME, abilities="\n".join(a))
 
 
 def settings_view():
@@ -4273,37 +5417,54 @@ INVITE_KINDS = {"chat": ("💬 только разговор", {"chat": True, "d
                 "all": ("всё: 💬 🎨 🌐", {"chat": True, "draw": True, "search": True})}
 
 
-def load_invites():
-    try:
-        d = json.load(open(INVITES_FILE, encoding="utf-8"))
-    except Exception:
-        d = {}
+def _prune(d):
     now = time.time()
-    return {k: v for k, v in d.items() if v.get("exp", 0) > now and not v.get("used")}
+    return {k: v for k, v in d.items() if isinstance(v, dict) and v.get("exp", 0) > now and not v.get("used")}
+
+
+def load_invites():
+    """только чтение: действующие приглашения ({} если файла нет или он не читается)"""
+    try:
+        return _prune(read_json_strict(INVITES_FILE))
+    except FileNotFoundError:
+        return {}
+    except Exception:
+        log("ERROR invites.json не прочитался", traceback.format_exc())
+        return {}
+
+
+@contextlib.contextmanager
+def invites_tx():
+    """with invites_tx() as d: … — приглашения под замком; не прочитался → StoreError, не записываем"""
+    with file_lock(INVITES_FILE):
+        try:
+            d = _prune(read_json_strict(INVITES_FILE))
+        except FileNotFoundError:
+            d = {}
+        yield d
+        atomic_write(INVITES_FILE, json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def save_invites(d):
-    json.dump(d, open(INVITES_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with file_lock(INVITES_FILE):
+        atomic_write(INVITES_FILE, json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def new_invite(kind):
-    d = load_invites()
     code = uuid.uuid4().hex[:12]
-    d[code] = {"kind": kind, "perms": INVITE_KINDS[kind][1], "exp": time.time() + INVITE_DAYS * 86400}
-    save_invites(d)
+    with invites_tx() as d:
+        d[code] = {"kind": kind, "perms": INVITE_KINDS[kind][1], "exp": time.time() + INVITE_DAYS * 86400}
     return code
 
 
 def use_invite(code, uid, name):
-    d = load_invites()
-    inv = d.get(code)
-    if not inv:
-        return None
-    us = load_users()
-    us[uid] = {"name": name, "perms": dict(inv["perms"])}
-    save_users(us)
-    d.pop(code)
-    save_invites(d)
+    """одноразовая ссылка: под замком приглашение достаётся ровно один раз (замок приглашений → замок гостей, всегда в этом порядке)"""
+    with invites_tx() as d:
+        inv = d.pop(code, None)
+        if not inv:
+            return None
+        with users_tx() as us:  # сбой записи гостя → приглашение не списано
+            us[uid] = {"name": name, "perms": dict(inv["perms"])}
     return inv
 
 
@@ -4369,6 +5530,9 @@ def scope_view(i):
     rows.append([("🌐 Вся база" + (" ✅" if not sc else ""), f"scopet:{i}:all")])
     rows.append([("← Назад", f"user:{i}")])
     t = (f"📁 Что из базы видит {u.get('name') or i}\n\nПапки в knowledge — отметь нужные. Гость видит только их: поиск, сцены, разметку, "
+         "карточки, «Открыть документ». Его загрузки и «запомни» попадают в первую отмеченную папку.\n"
+         "«Вся база» — без ограничений, кроме закрытых документов: их видит только хозяин." if PRIVATE_MODE else
+         f"📁 Что из базы видит {u.get('name') or i}\n\nПапки в knowledge — отметь нужные. Гость видит только их: поиск, сцены, разметку, "
          "карточки, «Открыть документ». Его загрузки и «запомни» попадают в первую отмеченную папку.\n"
          "«Вся база» — без ограничений, включая все сценарии.")
     return t, ikb(rows)
@@ -4748,9 +5912,16 @@ def whisper_server(t):
         return False
 
 
-def stt_server(wav):
+def stt_prompt(lang="ru"):
+    """подсказка распознаванию: имена, которые оно должно узнавать"""
+    if lang == "en":
+        return f"Conversation with {_tr_en(NAME)}."
+    return f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр."
+
+
+def stt_server(wav, lang="ru"):
     boundary = uuid.uuid4().hex
-    fields = {"response_format": "text", "language": "ru", "prompt": (f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр.")}
+    fields = {"response_format": "text", "language": "en" if lang == "en" else "ru", "prompt": stt_prompt(lang)}
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8") for k, v in fields.items()]
     parts += [f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode(),
               open(wav, "rb").read(), f"\r\n--{boundary}--\r\n".encode()]
@@ -4760,7 +5931,7 @@ def stt_server(wav):
         return r.read()
 
 
-def stt_gpu(wav):
+def stt_gpu(wav, lang="ru"):
     """распознать на видеокарте через сервер голоса (whisper-large-v3-turbo) → текст или None, если сервера/модели нет"""
     st = espeech_up()
     if (st is None and os.path.exists(TTS_PY)) or (st is not None and st.get("ver") != tts_ver()):
@@ -4769,8 +5940,9 @@ def stt_gpu(wav):
         return None
     try:
         t = time.time()
-        q = urllib.parse.quote(f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр.")
-        req = urllib.request.Request(f"http://127.0.0.1:{TTS_SRV['port']}/stt?prompt={q}", data=open(wav, "rb").read(),
+        q = urllib.parse.quote(stt_prompt(lang))
+        req = urllib.request.Request(f"http://127.0.0.1:{TTS_SRV['port']}/stt?prompt={q}" + ("&lang=en" if lang == "en" else ""),
+                                     data=open(wav, "rb").read(),
                                      headers={"Content-Type": "audio/wav"})
         with LOCAL.open(req, timeout=120) as r:
             text = json.loads(r.read()).get("text") or ""
@@ -4854,7 +6026,7 @@ class TalkSpeaker:
                 APP.talk(self.chat, None, True)
                 return
             try:
-                wav = tts(ch, "wav", TALK_STEPS)
+                wav = tts(ch, "wav", TALK_STEPS, **_vl(lang_of(self.chat)))
             except Exception as e:
                 log("голос: не озвучил", e)
                 APP.talk(self.chat, None, True, "Не смог озвучить — ответ текстом в чате.")
@@ -4903,7 +6075,7 @@ def talk_state():
             return {"ready": True, "voice": False}
         return {"ready": False, "starting": True}
     voice = bool(st.get("loaded")) and (bool(st.get("stt_loaded")) or not st.get("stt")) and st.get("tts_warm", True)
-    llm = talk_model() in _loaded_models()
+    llm = voice_qwen4() or talk_model() in _loaded_models()  # голос на Qwen4: модель разговора — сам llama-server
     return {"ready": voice and llm, "voice": voice, "llm": llm, "warm": bool(TALK_WARM.get("done"))}
 
 
@@ -5007,8 +6179,9 @@ def talk_warm():
         th = threading.Thread(target=voice, daemon=True, name="talk-warm-voice")
         th.start()
         try:
-            http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": tm, "keep_alive": TALK_KEEP(), "prompt": "", "stream": False,
-                                                        "options": {"num_ctx": TALK_CTX}}, timeout=300)
+            if not voice_qwen4():  # голос на Qwen4: он уже в видеокарте, 9B рядом не грузим (не хватит места)
+                http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": tm, "keep_alive": TALK_KEEP(), "prompt": "", "stream": False,
+                                                            "options": {"num_ctx": TALK_CTX}}, timeout=300)
         except Exception as e:
             log("голос: модель разговора не загрузилась —", e)
         th.join(120)
@@ -5031,7 +6204,7 @@ def stt_clean(text):
     return text
 
 
-def stt(audio, mode=None):
+def stt(audio, mode=None, lang="ru"):
     """голосовое (ogg/m4a/webm…) → текст. mode: None — авто, "server", "ac" (cli с коротким окном)"""
     t = voice_tools()
     if not t:
@@ -5044,22 +6217,22 @@ def stt(audio, mode=None):
         dur = (os.path.getsize(wav) - 44) / 32000  # 16 кГц, 16 бит, моно
         mode = mode or ENV.get("STT_MODE", "server")  # "ac" — в 3 раза быстрее, но на тесте ошибался чаще
         if mode != "cpu":
-            g = stt_gpu(wav)
+            g = stt_gpu(wav, lang)
             if g is not None:
                 return stt_clean(g.strip())
         if mode == "ac":
             # короткое голосовое: окно кодировщика по длине записи, а не 30 с — в разы быстрее на процессоре
             ac = min(1500, int(dur * 50) + 160)
-            out = _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "ru", "-nt", "-np", "-bs", "1", "-bo", "1", "-ac", str(ac),
-                        "--prompt", (f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр."), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
+            out = _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "en" if lang == "en" else "ru", "-nt", "-np", "-bs", "1", "-bo", "1", "-ac", str(ac),
+                        "--prompt", stt_prompt(lang), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
         try:
             if out is None and whisper_server(t):
-                out = stt_server(wav)
+                out = stt_server(wav, lang)
         except Exception as e:
             log("голос: whisper-server не ответил —", e, "— распознаю по-старому")
         # жадный поиск (-bs 1 -bo 1) — в разы быстрее на процессоре; подсказка учит имена
-        out = out if out is not None else _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "ru", "-nt", "-np", "-bs", "1", "-bo", "1",
-                    "--prompt", (f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр."), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
+        out = out if out is not None else _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "en" if lang == "en" else "ru", "-nt", "-np", "-bs", "1", "-bo", "1",
+                    "--prompt", stt_prompt(lang), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
     return stt_clean(re.sub(r"\s+", " ", out.decode("utf-8", "replace")).strip())
 
 
@@ -5113,7 +6286,8 @@ def espeech_ready():
             return None
         log("голос: запускаю сервер ESpeech")
         env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", TTS_PORT=str(TTS_SRV["port"]))
-        for k in ("TTS_MODEL_DIR", "TTS_VOICES", "TTS_IDLE", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "TTS_ENGINE", "OMNIVOICE_DIR", "TTS_OV_STEPS"):
+        for k in ("TTS_MODEL_DIR", "TTS_VOICES", "TTS_IDLE", "STT_MODEL_DIR", "RERANK_MODEL_DIR", "TTS_ENGINE", "OMNIVOICE_DIR", "TTS_OV_STEPS",
+                  "STT_ENGINE", "GIGAAM_MODEL", "GIGAAM_DIR"):  # STT_ENGINE=gigaam — распознавание GigaAM-v4, откат — whisper
             if ENV.get(k):
                 env[k] = ENV[k]
         out = open(os.path.join(HERE, "tts.log"), "a", encoding="utf-8")
@@ -5131,7 +6305,12 @@ def espeech(text, steps=None):
     voice = ENV.get("TTS_VOICE") or ((st or {}).get("voices") or [None])[0]
     if not st or not voice:
         return None
-    with GPU_LOCK:
+    try:
+        GPU_LOCK.acquire_or_busy()
+    except GpuBusy:
+        log("голос: видеокарта занята — озвучу Piper")
+        return None
+    try:
         req = urllib.request.Request(f"http://127.0.0.1:{TTS_SRV['port']}/tts", headers={"Content-Type": "application/json"},
                                      data=json.dumps({"text": text, "voice": voice, **({"steps": steps} if steps else {})},
                                                      ensure_ascii=False).encode("utf-8"))
@@ -5141,6 +6320,8 @@ def espeech(text, steps=None):
         except Exception as e:
             log("голос: ESpeech не озвучил —", e)
             return None
+    finally:
+        GPU_LOCK.release()
 
 
 def tts_text(text):
@@ -5148,18 +6329,29 @@ def tts_text(text):
     return re.sub(r"[*_#`>\[\]]|[\U0001F300-\U0001FAFF\u2600-\u27BF]", "", text).strip()
 
 
-def tts(text, fmt="ogg", steps=None):
-    """текст → голосовое: ogg/opus для Telegram, m4a для айфона, wav — как есть"""
+TTS_VOICE_EN = re.sub(r"[^\w-]", "", ENV.get("TTS_VOICE_EN", "") or "en_US-amy-medium")  # английский голос Piper (download-voice.bat)
+
+
+def _vl(lang):
+    """язык для голоса: по-русски вызываем как раньше (без lang), по-английски — lang=en"""
+    return {"lang": "en"} if lang == "en" else {}
+
+
+def tts(text, fmt="ogg", steps=None, lang=None):
+    """текст → голосовое: ogg/opus для Telegram, m4a для айфона, wav — как есть. По-английски — английский голос Piper."""
     t = voice_tools()
+    en = (lang or lang_of()) == "en"
     text = tts_text(text)[:1200]
     if not text:
         raise RuntimeError("нечего озвучивать")
-    live = espeech(text, steps)
+    live = None if en else espeech(text, steps)  # ESpeech/OmniVoice — русские голоса
     if live and fmt == "wav":
         return live
     if not t:
         raise RuntimeError("голос ещё не установлен")
-    voice = os.path.join(VOICE_DIR, f"ru_RU-{STATE['voice']}-medium.onnx")
+    voice = os.path.join(VOICE_DIR, f"{TTS_VOICE_EN}.onnx" if en else f"ru_RU-{STATE['voice']}-medium.onnx")
+    if en and not live and not os.path.exists(voice):
+        raise RuntimeError(f"нет английского голоса {voice} (download-voice.bat)")
     with tempfile.TemporaryDirectory() as d:
         wav, out = os.path.join(d, "o.wav"), os.path.join(d, "o." + fmt)
         if live:
@@ -5177,6 +6369,7 @@ def tts(text, fmt="ogg", steps=None):
 def tg_voice(chat, data, caption=""):
     if APP and is_app(chat):
         return APP.voice(chat, data)
+    caption = tr(caption, lang_of(chat))
     boundary = uuid.uuid4().hex
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in [("chat_id", str(chat))] + thread_field(chat)]
     if caption:
@@ -5192,7 +6385,8 @@ def say(chat, text):
     try:
         action(chat, "record_voice")
         t0 = time.time()
-        data = tts(text, "m4a" if is_app(chat) else "ogg")
+        lang = lang_of(chat)
+        data = tts(tr(text, lang), "m4a" if is_app(chat) else "ogg", **_vl(lang))
         tg_voice(chat, data)
         log("голос: озвучил за", round(time.time() - t0, 1), "c")
     except Exception as e:
@@ -5203,7 +6397,8 @@ def talk_say(chat, text, since=None):
     """голосовой режим в приложении: озвучить ответ кусками — первая фраза отдельно, чтобы зазвучало быстрее"""
     if not (APP and is_app(chat)):
         return say(chat, text)
-    parts = [p for p in re.split(r"(?<=[.!?…])\s+", tts_text(text)) if re.search(r"\w", p)]
+    lang = lang_of(chat)
+    parts = [p for p in re.split(r"(?<=[.!?…])\s+", tts_text(tr(text, lang))) if re.search(r"\w", p)]
     chunks = parts[:1] + [" ".join(parts[i:i + 2]) for i in range(1, len(parts), 2)]
     if not chunks:
         return APP.talk(chat, None, True)
@@ -5213,7 +6408,7 @@ def talk_say(chat, text, since=None):
             return
         last = i == len(chunks[:12]) - 1
         try:
-            APP.talk(chat, tts(ch, "wav"), last)
+            APP.talk(chat, tts(ch, "wav", **_vl(lang)), last)
         except Exception as e:
             log("голос: не озвучил", e)
             return APP.talk(chat, None, True, "Не смог озвучить — ответ текстом в чате.")
@@ -5229,7 +6424,7 @@ def voice_in(msg, chat):
     action(chat, "typing")
     t0 = time.time()
     try:
-        text = stt(tg_file(v["file_id"]))
+        text = stt(tg_file(v["file_id"]), **_vl(lang_of(chat)))  # по-английски — Whisper с языком en (GigaAM знает только русский)
     except Exception as e:
         log("голос: не распознал", e)
         send(chat, f"Не смог разобрать голосовое: {e}")
@@ -5414,6 +6609,9 @@ def services_boot():
         log("службы: режим игры — Ollama и ComfyUI не трогаю")
         return
     ollama_tune()
+    if LLM_ENGINE == "llamacpp":
+        log("мозг: Qwen4-35B-A3B через llama.cpp (LLM_ENGINE=llamacpp), запасной — Gemma")
+        llama_kick()
     if TALK_PRIORITY:
         threading.Thread(target=talk_rewarm_loop, daemon=True, name="talk-rewarm").start()
     if STUDIO and os.path.exists(TTS_PY):  # у заказчика: сервер точного поиска и распознавания — сразу, чтобы первый вопрос по документам был уже с ним
@@ -5431,11 +6629,12 @@ def services_boot():
                 http_json(LOCAL, f"http://127.0.0.1:{TTS_SRV['port']}/unload", {}, timeout=30)
         except Exception:
             pass
-        try:
-            t = time.time()
-            http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": cur_model(), "keep_alive": "30m", "prompt": "", "stream": False,
-                                                        "options": {"num_ctx": MAIN_CTX}}, timeout=300)
-            log("службы: модель", cur_model(), "в видеокарте за", round(time.time() - t), "с")
+        try:  # LLM_ENGINE=llamacpp: основная модель — в llama-server, Gemma в видеокарту не гружу (она запасная, грузится по надобности)
+            if LLM_ENGINE != "llamacpp":
+                t = time.time()
+                http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": cur_model(), "keep_alive": "30m", "prompt": "", "stream": False,
+                                                            "options": {"num_ctx": MAIN_CTX}}, timeout=300)
+                log("службы: модель", cur_model(), "в видеокарте за", round(time.time() - t), "с")
         except Exception as e:
             log("службы: не прогрел модель —", e)
     else:
@@ -5752,7 +6951,10 @@ def self_check(fix=True, comfy=True):
                 fixed.append(f"переиндексировал базу знаний (+{a} / −{g} файлов)")
         except Exception as e:
             bad.append(f"база знаний: {e}")
-    line(bool(KB["chunks"]), f"база знаний: {len(KB['files'])} файлов, {len(KB['chunks'])} кусков" + (", GitHub подключён" if GH_TOKEN else ""))
+    line(bool(KB["chunks"]), f"база знаний: {len(KB['files'])} файлов, {len(KB['chunks'])} кусков"
+         + (", GitHub подключён" if GH_TOKEN else ""))
+    if PRIVATE_MODE:  # сколько документов видит только хозяин (по списку kb_private_list.json и папке _private)
+        line(True, f"закрытые документы: {len(PRIV['paths'])}")
     # диск, ошибки, режим игры
     stage("диск и журнал")
     try:
@@ -5856,12 +7058,12 @@ def error_tail(hours=24, lines=80):
 
 def diagnose(chat, report):
     stream = Streamer(chat, prefix="🧠 ")
-    stream._put("🧠 Разбираю ошибки (Qwen3.8 27B, ~1 мин)…")
+    stream._put(f"🧠 Разбираю ошибки ({deep_name() if deep_qwen4() or deep_ollama() else model_label(cur_model())}, ~1 мин)…")
     try:
         card = open(os.path.join(KB_DIR, "о_тиберии.md"), encoding="utf-8").read()[:6000]
     except Exception:
         card = ""
-    model = DEEP_MODEL if DEEP_MODEL in installed() else cur_model()
+    model = cur_model() if deep_qwen4() else (deep_ollama() or cur_model())  # Qwen4: основная модель и так идёт на llama-server
     if STUDIO:
         head, who, buttons, tail = ("Ты — инженер, который разбирает поломки локального ИИ-помощника. Устройство:\n", "Пользователь",
                                     "🩺 Самопроверка, ярлык «откатить», перезагрузка компьютера", "Его отдадут специалисту.")
@@ -5892,8 +7094,59 @@ def diagnose(chat, report):
     stream.final(ans)
 
 
+# ---------- приборы: скорость ответов, мозг, видеокарта (экран «Приборы» в приложении и /stats) ----------
+def stats_data():
+    """для app.py (api/stats): последний ответ, история для графика, железо и какой мозг сейчас главный"""
+    d = STATS.snapshot() if STATS else {"last": None, "count": 0, "hist": [], "hw": {}, "avg_tps": 0.0, "best_tps": 0.0}
+    llama = LLM_ENGINE == "llamacpp" and llama_ok()
+    d.update(name=NAME, version=CODE_VERSION, on=bool(STATS), now=time.time(), setting=LLM_ENGINE,
+             brain={"engine": "llama.cpp" if llama else "ollama", "model": "Qwen4" if llama else cur_model(),
+                    "ctx": int(ENV.get("LLAMA_CTX") or 32768) if llama else MAIN_CTX})
+    return d
+
+
+def _f(v):
+    return f"{v:.0f}" if v >= 100 else f"{v:.1f}"
+
+
+def stats_view():
+    """/stats — те же цифры, что на экране «Приборы», текстом"""
+    d = stats_data()
+    r, h, b = d["last"], d["hw"], d["brain"]
+    if not r:
+        out = ["📊 Приборы: замеров пока нет — задай вопрос, и цифры появятся.",
+               f"Сейчас главный мозг: {b['model']} ({b['engine']}), окно {b['ctx']} токенов."]
+    else:
+        ago = int(time.time() - r["t"])
+        out = ["📊 Приборы — последний ответ",
+               f"Мозг: {r['model']} ({r['engine']}), окно {r['ctx'] or '—'} токенов",
+               f"Скорость ответа: {_f(r['gen_tps'])} ток/с ({r['gen_tokens']} токенов)",
+               f"Чтение запроса: {_f(r['prompt_tps'])} ток/с ({r['prompt_tokens']} токенов)",
+               f"До первого слова: {r['ttft']:.1f} с, весь ответ: {r['total']:.1f} с",
+               f"Это было {ago} с назад."]
+        if len(d["hist"]) > 1:
+            out.append(f"За последние {len(d['hist'])} ответов: в среднем {_f(d['avg_tps'])} ток/с, лучший {_f(d['best_tps'])} ток/с")
+        if r["engine"] != b["engine"]:
+            out.append(f"Сейчас главный мозг: {b['model']} ({b['engine']}).")
+    if h.get("name"):
+        g = f"Видеокарта: {h['name']}"
+        if h.get("vram_used_gb") is not None:
+            g += f", память {h['vram_used_gb']} из {h['vram_total_gb']} ГБ"
+        if h.get("util") is not None:
+            g += f", загрузка {h['util']:.0f}%"
+        if h.get("temp") is not None:
+            g += f", {h['temp']:.0f}°C"
+        out.append(g)
+    if h.get("ram_total_gb"):
+        out.append(f"Оперативка: {h['ram_used_gb']} из {h['ram_total_gb']} ГБ")
+    out.append("Красиво, с графиком и карточкой для скрина — экран «Приборы» в меню приложения.")
+    return "\n".join(out)
+
+
 # ---------- обновление с GitHub (код, который поправили Claude или другой ИИ) и откат ----------
-CODE_FILES = ("bot.py", "app.py", "tiberius_app.pyw", "tunnel.py")
+CODE_FILES = ("bot.py", "app.py", "tiberius_app.pyw", "tunnel.py",
+              "tts_server.py", "stt_switch.py", "voice-gigaam.bat", "voice-whisper.bat", "voice-shortcuts.bat", "restart-stop-all-start-all.bat",  # голос и переключатель GigaAM/Whisper
+              "llm_switch.py", "llm-qwen4.bat", "llm-gemma.bat", "llm-shortcuts.bat", "stats.py")  # мозг Qwen4 (llama.cpp) / Gemma; stats.py — приборы
 CODE_DIRS = ("web/", "masterskaya/templates/")
 BACKUP = os.path.join(HERE, "backup")
 
@@ -6803,7 +8056,7 @@ def ms_make(meta, mode, text, base=None, model=None, status=lambda s: None):
 def ms_kb(pid):
     rows = [[("✏️ Поправить", f"msfix:{pid}"), ("🐞 Сломалось", f"msbug:{pid}")],
             [("↩️ Дубли", f"msvers:{pid}"), ("📎 Файл", f"msfile:{pid}")]]
-    if DEEP_MODEL in installed():
+    if deep_ollama():  # «большая модель» здесь — Ollama-модель (27B); без неё Qwen4 и так делает обычные дубли
         rows[1:1] = [[("🧠 Переснять большой моделью", f"msdeep:{pid}")]]
     return ikb(rows)
 
@@ -6821,6 +8074,7 @@ def ms_card(meta, head=""):
 def tg_doc(chat, data, fname, caption=""):
     if APP and is_app(chat):
         return APP.document(chat, data, fname, caption)
+    caption = tr(caption, lang_of(chat))
     boundary = uuid.uuid4().hex
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8")
              for k, v in (("chat_id", str(chat)), ("caption", caption[:1000]))]
@@ -7285,7 +8539,10 @@ def handle(msg):
     chat = msg["chat"]["id"]
     frm = msg.get("from", {})
     uid = frm.get("id")
+    CUR.uid = uid
+    lang_seen(frm)
     CUR.kbs = []  # пока не знаю, кто это, — база закрыта
+    CUR.owner_ok, CUR.kb_priv = False, False
     CUR.chat, CUR.thread = chat, (msg.get("message_thread_id") if msg.get("is_topic_message") or msg.get("forum_topic_created") else None)
     if CUR.thread and not is_app(chat) and perms_of(uid) is not None:
         st = conv_store(chat)
@@ -7304,11 +8561,14 @@ def handle(msg):
     if any(k in msg for k in ("forum_topic_closed", "forum_topic_reopened", "pinned_message", "new_chat_members")):
         return
     text = (msg.get("text") or "").strip()
+    if text and lang_of(chat) == "en":  # английская подпись кнопки нижней клавиатуры → русская, как ждёт код ниже
+        t_ru = untr(text)
+        if t_ru != text:
+            msg, text = {**msg, "text": t_ru}, t_ru
     code = ENV.get("OWNER_CODE", "")  # установщик: администратор в Telegram — только по одноразовой ссылке t.me/<бот>?start=<код>
     used = os.path.join(HERE, "owner_code.used")
-    if code and text.split(None, 1)[1:] == [code] and not os.path.exists(used) and not is_admin(uid):
+    if code and text.split(None, 1)[1:] == [code] and not os.path.exists(used) and not is_admin(uid) and _claim_once(used, uid):
         add_owner(uid)
-        open(used, "w").write(str(uid))
         log("owner added by code", uid)
         send(chat, f"✅ Вы администратор {NAME}. Остальных пускайте кнопкой «👥 Доступ» — приглашением-ссылкой.")
     elif not code and owner() is None and text.startswith("/start"):
@@ -7325,9 +8585,12 @@ def handle(msg):
             return
         send(chat, "Приглашение уже использовано или устарело.")
     if p is None:
+        if text.lower().startswith("/lang ") and norm_lang(text.split(None, 1)[1]):  # язык можно выбрать и до того, как пустили
+            lang_set(uid, norm_lang(text.split(None, 1)[1]))
         knock(chat, frm)
         return
     CUR.kbs = kb_scope(uid, p)
+    CUR.owner_ok = is_admin(uid) and private_chat(msg, uid)  # закрытые документы — только хозяину и только в личке
     t_start = time.time()
     if msg.get("voice") or msg.get("audio") or msg.get("video_note"):
         heard = voice_in(msg, chat)
@@ -7398,11 +8661,20 @@ def handle(msg):
     log("<<", uid, "/github ***" if text.lower().startswith("/github") else text[:80])
     low = text.lower()
     cmd = low.split()[0].split("@")[0] if low.startswith("/") else ""
-    fixed = None if cmd or c["await"] in ("ms_desc", "ms_fix", "ms_bug") else fix_layout(text)
+    fixed = None if cmd or c["await"] in ("ms_desc", "ms_fix", "ms_bug") or lang_of(chat) == "en" else fix_layout(text)  # по-английски пишут латиницей нарочно
     if fixed:  # набрал в английской раскладке
         log("раскладка:", text[:40], "→", fixed[:40])
         send(chat, f"⌨️ Похоже, раскладка была английская. Читаю как: «{fixed}»")
         text, low = fixed, fixed.lower()
+
+    if cmd == "/lang":  # язык: /lang en, /lang ru или кнопки
+        arg = low.split(None, 1)[1].strip() if " " in low else ""
+        arg = "ru" if arg.startswith(("рус", "russ")) else "en" if arg.startswith(("англ", "eng")) else norm_lang(arg)
+        if arg:
+            lang_switch(chat, uid, arg)
+        else:
+            send(chat, "🌐 Язык / Language:", ikb([[("🇷🇺 Русский", "lang:ru"), ("🇬🇧 English", "lang:en")]]))
+        return
 
     # кнопки нижней клавиатуры и старые команды
     if cmd in ("/start", "/help", "/menu") or text == B_HELP:
@@ -7443,6 +8715,9 @@ def handle(msg):
         return
     if is_owner and not STUDIO and FLEET_API and (cmd == "/fleet" or re.fullmatch(r"(покажи )?(клиенты|мои клиенты|установки|схема клиентов)[.!?]?", low)):
         send(chat, fleet_view(), ikb([[("🗺 Схема клиентов", "fleet:map")]]) if is_app(chat) else main_kb(uid))
+        return
+    if is_owner and (cmd == "/stats" or re.fullmatch(r"(покажи )?приборы[.!?]?", low)):
+        send(chat, stats_view(), main_kb(uid))
         return
     if is_owner and (cmd == "/profile" or re.fullmatch(r"(покажи )?профиль( установки| клиента)?[.!?]?", low)):
         send(chat, profile_view(), main_kb(uid))
@@ -7565,17 +8840,18 @@ def handle(msg):
         self_check_report(chat)
         return
     if cmd == "/voicetest" and is_owner:  # проверка голоса: синтез → распознавание обратно
-        phrase = "Проверка связи. Тиберий слышит и говорит по-русски."
+        vl = lang_of(chat)
+        phrase = tr("Проверка связи. Тиберий слышит и говорит по-русски.", vl)
         try:
             t0 = time.time()
-            data = tts(phrase, "ogg")
+            data = tts(phrase, "ogg", **_vl(vl))
             t1 = time.time()
-            back = stt(data, "server")
+            back = stt(data, "server", **_vl(vl))
             t2 = time.time()
-            back2 = stt(data, "ac")
+            back2 = stt(data, "ac", **_vl(vl))
             send(chat, f"🔊 Синтез: {t1 - t0:.1f} с, {len(data) // 1024} КБ\n🎤 Распознавание: сервер {t2 - t1:.1f} с, короткое окно {time.time() - t2:.1f} с\n"
                        f"Было: {phrase}\nСервер: {back}\nКороткое окно: {back2}")
-            tg_voice(chat, tts(phrase, "m4a" if is_app(chat) else "ogg"))
+            tg_voice(chat, tts(phrase, "m4a" if is_app(chat) else "ogg", **_vl(vl)))
         except Exception as e:
             send(chat, f"Голос не работает: {e}")
         return
@@ -7626,8 +8902,13 @@ def handle(msg):
         if not is_owner and not kb_folder():
             send(chat, "Запоминать в базу может только хозяин.", main_kb(uid))
             return
-        kb_remember(m_rem.group(2), person(frm) if STUDIO or not is_owner else "Пётр", None if is_owner else kb_folder())
-        send(chat, "📚 Запомнил. Буду опираться на это в ответах.")
+        note, priv_ = m_rem.group(2), False
+        m_pr = re.match(r"(?is)^(приватно|закрыто|секретно)\s*[:,—-]?\s*(.+)", note)
+        if m_pr and is_owner and PRIVATE_MODE:
+            note, priv_ = m_pr.group(2), True
+        where = kb_remember(note, person(frm) if STUDIO or not is_owner else "Пётр", None if is_owner else kb_folder(), private=priv_)
+        send(chat, "📚 Запомнил в закрытой части базы — это увидишь только ты." if where == KB_PRIVATE_DIR
+             else "📚 Запомнил. Буду опираться на это в ответах.")
         return
     if (text == B_USERS or cmd in ("/users", "/allow", "/deny")) and is_owner:
         t, kb = users_view()
@@ -7731,27 +9012,43 @@ def handle(msg):
     talking = bool(msg.get("_talk"))
     if talking:
         TALK_WARM["last"] = time.time()
-    if (is_owner or p.get("kb")) and KB["chunks"] and not small_talk(text) and (not talking or wants_exact(text)):
+    if text.startswith("[Открыт разбор сценария") and owner_ok():
+        CUR.kb_priv = True  # в вопросе текст сцены — не искать в интернете
+    if (is_owner or p.get("kb")) and KB["chunks"] and not small_talk(text) and (not talking or wants_exact(text)) \
+            and not (image_for_chat and not photo_asks_docs(text)):  # «что на фото» — без документов из базы и их подвала
         free_comfy()
         kb_msg, kb_srcs = kb_context(text)
-    sysmsg = CHAT_SYSTEM.format(name=NAME, who=who, model=cur_model(), today=time.strftime("%d.%m.%Y"),
-                                limits=LIMITS_OWNER if is_owner else LIMITS_GUEST,
-                                search=SEARCH_ON if search else SEARCH_OFF)
+    if getattr(CUR, "kb_priv", False):
+        search = False
+    en = lang_of(chat) == "en"  # английскому собеседнику — английская подсказка модели; русская остаётся байт в байт
+    L = (lambda s_: T(s_, "en")) if en else (lambda s_: s_)
+    talk_exact = bool(msg.get("_talk")) and wants_exact(text)
+    chat_model = talk_model() if msg.get("_talk") and not talk_exact and not voice_qwen4() else None  # голос: Qwen4, а если сервер лёг — модель разговора
+    ident = self_model(chat_model, bool(image_for_chat))
+    sysmsg = (chat_system_en() if en else CHAT_SYSTEM).format(name=NAME, who=tr(who, "en") if en else who, model=ident[0],
+                                                               today=time.strftime("%d.%m.%Y"),
+                                                               limits=L(LIMITS_OWNER if is_owner else LIMITS_GUEST),
+                                                               search=L(SEARCH_ON if search else SEARCH_OFF))
+    if ident[1] != "Ollama":  # Qwen4 в llama-server: не «через Ollama», и прошлые «я Gemma» в истории — это отвечала другая модель
+        sysmsg = sysmsg.replace("через Ollama", "через " + ident[1]).replace("through Ollama", "through " + ident[1])
+        sysmsg += ident_note(ident[0], en)
     sysmsg = profile_prompt(sysmsg)
-    sysmsg += ("\nСейчас с тобой говорят через приложение Тиберия на телефоне (не через Telegram) — у тебя те же умения и кнопки."
-               if is_app(chat) else "\nСейчас с тобой говорят в Telegram.")
+    sysmsg += L("\nСейчас с тобой говорят через приложение Тиберия на телефоне (не через Telegram) — у тебя те же умения и кнопки."
+                if is_app(chat) else "\nСейчас с тобой говорят в Telegram.")
     exact = bool(msg.get("_talk")) and wants_exact(text)
     if exact:  # голосом, но просят точные данные — отвечаем точно, вслух только суть, подробности текстом
         log("голос: точный режим —", text[:60])
-        sysmsg += ("\nСейчас разговор голосом, но человек просит точные данные. Первые одно-два предложения — сам ответ: числа, суммы, даты, "
+        sysmsg += L("\nСейчас разговор голосом, но человек просит точные данные. Первые одно-два предложения — сам ответ: числа, суммы, даты, "
                    "номера и названия ровно как в источнике, ничего не округляй и не пересказывай приблизительно. Эти предложения озвучат. "
                    "Затем отдельной строкой «Подробнее:» и детали текстом — список, условия, источник в квадратных скобках. "
                    "Если точных данных в документах нет — так и скажи, не придумывай.")
     elif msg.get("_talk"):  # голосовой режим: ответ будут слушать, а не читать
-        sysmsg += ("\nСейчас живой разговор голосом: твой ответ озвучивают по ходу, предложение за предложением. Первое предложение — "
+        sysmsg += L("\nСейчас живой разговор голосом: твой ответ озвучивают по ходу, предложение за предложением. Первое предложение — "
                    "короткое, в несколько слов, сразу по сути. Отвечай коротко — одно-три предложения, разговорно, "
                    "как человек вслух. Никаких списков, таблиц, заголовков, ссылок, смайликов и разметки. Если нужен длинный ответ — "
                    "скажи главное и предложи прислать подробности текстом.")
+    if en:
+        sysmsg += "\nThe person writes in English: always answer in English, even if documents, notes or earlier instructions are in Russian."
     if search and not kb_msg and not image_for_chat and needs_facts(text):
         kb_msg = presearch(text)  # Gemma сама поиск часто не зовёт и сочиняет — ищем заранее
     stream = Streamer(chat, busy=busy)
@@ -7774,7 +9071,7 @@ def handle(msg):
         answer = chat_answer([{"role": "system", "content": sysmsg}] + ([{"role": "system", "content": kb_msg}] if kb_msg else [])
                              + c["history"], STATE["think"] and not talk and not kb_msg, search,
                              num_predict=(900 if exact else 400) if talk else None,
-                             model=talk_model() if talk and not exact else None,  # разговор — своя модель, точные данные — основная
+                             model=chat_model,  # голос: Qwen4 (llama-server) или, если он лёг, TALK_MODEL; точные данные — основная
                              num_ctx=TALK_CTX if talk and not exact else MAIN_CTX,
                              on_text=stream) or "…"
     except TalkStopped:
@@ -7791,10 +9088,11 @@ def handle(msg):
     for h in c["history"]:  # картинки держим только в текущем вопросе — они тяжёлые
         h.pop("images", None)
     c["deep"] = {"messages": [{"role": "system", "content": sysmsg}] + ([{"role": "system", "content": kb_msg}] if kb_msg else []) + list(c["history"]),
-                 "search": search}
+                 "search": search and not getattr(CUR, "kb_priv", False), "ident": ident,
+                 "priv": bool(getattr(CUR, "kb_priv", False))}
     c["history"].append({"role": "assistant", "content": answer})
     conv_add(chat, "assistant", answer)
-    deep_ok = DEEP_MODEL in installed() and cur_model() != DEEP_MODEL
+    deep_ok = deep_qwen4() or (deep_ollama() is not None and cur_model() != DEEP_MODEL)
     rows = [[("🧠 Подумать глубже", "deep")]] if deep_ok else []
     shown = answer
     if kb_srcs and not msg.get("_talk") and answer.strip() not in ("", "…"):
@@ -7841,14 +9139,26 @@ def handle(msg):
         say(chat, answer)
 
 
+def lang_switch(chat, uid, lang):
+    """выбрать язык человеку: Telegram — сразу новые кнопки; приложение перезагрузит страницу на новом языке"""
+    lang_set(uid, lang)
+    log("язык:", uid, lang)
+    if APP and is_app(chat) and hasattr(APP, "push"):
+        APP.push(int(str(chat).split(":", 1)[1]), {"type": "lang", "lang": lang, "t": time.time()})
+    send(chat, "🌐 Язык: русский." if lang == "ru" else "🌐 Язык: английский.", main_kb(uid))
+
+
 def handle_button(q):
     data = q.get("data", "")
     frm = q.get("from", {})
     uid = frm.get("id")
+    CUR.uid = uid
+    lang_seen(frm)
     m = q.get("message") or {}
     chat, mid = m.get("chat", {}).get("id"), m.get("message_id")
     CUR.chat, CUR.thread = chat, (m.get("message_thread_id") if m.get("is_topic_message") else None)
     CUR.kbs = []
+    CUR.owner_ok, CUR.kb_priv = False, False
     try:
         tg("answerCallbackQuery", callback_query_id=q["id"], http_timeout=10)
     except Exception:
@@ -7858,8 +9168,12 @@ def handle_button(q):
         return
     CUR.kbs = kb_scope(uid, p)
     is_owner = is_admin(uid)
+    CUR.owner_ok = is_owner and private_chat(m, uid)
     c = chat_of(chat)
     log("[кнопка]", uid, data)
+    if data.startswith("lang:"):
+        lang_switch(chat, uid, norm_lang(data[5:]) or "ru")
+        return
 
     if data.startswith("room:") and is_owner and ISSUE_TOKEN:  # режим комнаты: листать и обновлять
         arg = data[5:]
@@ -8036,41 +9350,66 @@ def handle_button(q):
 
     if data == "deep":
         D = c.get("deep")
+        if D and D.get("priv") and not owner_ok():  # ответ опирался на закрытое — глубже думает только хозяин в личке
+            D = None
+        if D and D.get("priv"):
+            CUR.kb_priv = True
         if not D or not p["chat"]:
             send(chat, "Вопрос уже не в памяти — задай его заново.")
             return
         stream = Streamer(chat, prefix="🧠 ")
-        stream._put("🧠 Думаю глубже (Qwen3.8 27B): загружаю модель…")
+        q4 = deep_qwen4()
+        if not q4 and not deep_ollama():
+            send(chat, "Для глубокого режима нет подходящей модели.")
+            return
+        name = deep_name()
+        new_id = (QWEN4_NAME, "llama.cpp") if q4 else (DEEP_MODEL, "Ollama")  # подсказка называет ту модель, что отвечает сейчас, а не ту, что отвечала в первый раз
+        dmsgs = [dict(m) for m in D["messages"]]
+        if D.get("ident") and dmsgs and dmsgs[0].get("role") == "system":
+            en_ = lang_of(chat) == "en"
+            dmsgs[0]["content"] = swap_identity(dmsgs[0]["content"], D["ident"], new_id)
+            if new_id[1] != "Ollama":
+                dmsgs[0]["content"] += ident_note(new_id[0], en_)
+        stream._put(f"🧠 Думаю глубже ({name}): загружаю модель…")
         t0 = time.time()
         try:
-            with GPU_LOCK:  # выгрузка Gemma и ответ 27B — одним куском, чтобы никто не вклинился
+            with GPU_LOCK:  # ответ одним куском, чтобы никто не вклинился
                 free_comfy()
-                free_llm()  # Gemma уступает место: 27B и так едва помещается
-                try:
-                    ans = chat_answer(D["messages"], False, D["search"], model=DEEP_MODEL, num_predict=2500, on_text=stream) or "…"
-                except urllib.error.HTTPError as e:
-                    if e.code != 500:
-                        raise
-                    # 27B не влезла (память занята) — выгрузить всё из Ollama и попробовать ещё раз
-                    log("глубже: 500 — выгружаю всё и пробую ещё раз")
-                    stream._put("🧠 Не хватило памяти — освобождаю и пробую ещё раз…")
-                    for m in http_json(LOCAL, f"{OLLAMA}/api/ps", timeout=10).get("models", []):
-                        http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": m["name"], "keep_alive": 0}, timeout=60)
-                    time.sleep(3)
-                    ans = chat_answer(D["messages"], False, D["search"], model=DEEP_MODEL, num_predict=2500, on_text=stream) or "…"
+                if q4:  # Qwen4 уже основная модель: llama-server не трогаем (free_llm его бы выключил), только думаем дольше
+                    fb = LLAMA["fb"]
+                    if not llama_start(wait=240):
+                        raise RuntimeError("Qwen4 не запустился (см. llm/llama-server.log)")
+                    ans = chat_answer(dmsgs, DEEP_THINK, D["search"], num_predict=6000, on_text=stream) or "…"
+                    if LLAMA["fb"] != fb:
+                        name = model_label(cur_model()) + " (Qwen4 не ответил)"
+                else:
+                    free_llm()  # Gemma уступает место: 27B и так едва помещается
+                    try:
+                        ans = chat_answer(dmsgs, False, D["search"], model=DEEP_MODEL, num_predict=2500, on_text=stream) or "…"
+                    except urllib.error.HTTPError as e:
+                        if e.code != 500:
+                            raise
+                        # 27B не влезла (память занята) — выгрузить всё из Ollama и попробовать ещё раз
+                        log("глубже: 500 — выгружаю всё и пробую ещё раз")
+                        stream._put("🧠 Не хватило памяти — освобождаю и пробую ещё раз…")
+                        for m in http_json(LOCAL, f"{OLLAMA}/api/ps", timeout=10).get("models", []):
+                            http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": m["name"], "keep_alive": 0}, timeout=60)
+                        time.sleep(3)
+                        ans = chat_answer(dmsgs, False, D["search"], model=DEEP_MODEL, num_predict=2500, on_text=stream) or "…"
         except Exception as e:
             log("глубже: ошибка", e)
             send(chat, f"Не вышло: {e}")
             return
         finally:
-            try:  # выгрузить 27B, чтобы обычные ответы снова были быстрыми
-                http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": DEEP_MODEL, "keep_alive": 0}, timeout=60)
-            except Exception:
-                pass
-        log(">> глубже за", round(time.time() - t0), "c")
+            if not q4:
+                try:  # выгрузить 27B, чтобы обычные ответы снова были быстрыми
+                    http_json(LOCAL, f"{OLLAMA}/api/generate", {"model": DEEP_MODEL, "keep_alive": 0}, timeout=60)
+                except Exception:
+                    pass
+        log(">> глубже за", round(time.time() - t0), "c", "|", name)
         c["history"].append({"role": "assistant", "content": "(подумал глубже) " + ans})
         conv_add(chat, "assistant", "🧠 " + ans)
-        stream.final(ans + f"\n\n— Qwen3.8 27B · ⏱ {time.time() - t0:.0f} c")
+        stream.final(ans + f"\n\n— {name} · ⏱ {time.time() - t0:.0f} c")
         return
 
     # картинка
@@ -8142,8 +9481,21 @@ def handle_button(q):
         kb_sync()
         edit(chat, mid, *kb_view())
         return
+    if data.startswith("kbpub:"):
+        if not is_owner:
+            return
+        files = kb_listed()
+        i = int(data[6:])
+        if i < len(files) and not is_private(files[i]):
+            f = files[i]
+            on = f not in kb_public()
+            kb_set_public(f, on)
+            gh_push(f, delete=not on)
+            send(chat, f"🌐 «{f}» теперь синхронизируется с GitHub ({KB_REPO})." if on else f"🔒 «{f}» — только на этой машине, с GitHub убрал.")
+        edit(chat, mid, *kb_view())
+        return
     if data.startswith("kbdel:"):
-        files = sorted(KB["files"])
+        files = kb_listed()
         i = int(data[6:])
         if i < len(files):
             f = files[i]
@@ -8153,6 +9505,7 @@ def handle_button(q):
                 pass
             kb_sync()
             gh_push(f, delete=True)
+            kb_set_public(f, False)
             send(chat, f"🗑 Удалил из базы «{f}».")
         edit(chat, mid, *kb_view())
         return
@@ -8201,9 +9554,8 @@ def handle_button(q):
         return
     if data.startswith("allow:"):
         i = int(data[6:])
-        us = load_users()
-        us.setdefault(i, {"name": KNOCKED.get(i, ""), "perms": dict(GUEST_DEFAULT)})
-        save_users(us)
+        with users_tx() as us:
+            us.setdefault(i, {"name": KNOCKED.get(i, ""), "perms": dict(GUEST_DEFAULT)})
         edit(chat, mid, *user_view(i))
         try:
             send(to_chat(i), "✅ Доступ открыт.\n\n" + help_text(i), main_kb(i))
@@ -8228,36 +9580,36 @@ def handle_button(q):
     if data.startswith("scopet:") and is_owner:
         _, i, k = data.split(":")
         i = int(i)
-        us = load_users()
-        if i in us:
-            pr = {**GUEST_DEFAULT, **us[i].get("perms", {})}
-            sc = [x for x in (pr.get("scope") or []) if x]
-            if k == "all":
-                sc = []
-            elif k == "new":
-                d = scope_name(us[i], i)
-                os.makedirs(os.path.join(KB_DIR, d), exist_ok=True)
-                sc = [d] + [x for x in sc if x != d]
-            else:
-                dirs = kb_dirs()
-                d = dirs[int(k)] if k.isdigit() and int(k) < len(dirs) else None
-                if d:
-                    sc = [x for x in sc if x != d] if d in sc else sc + [d]
-            pr["scope"] = sc
-            us[i]["perms"] = pr
-            save_users(us)
-            log("песочница", i, sc or "вся база")
+        with users_tx() as us:
+            if i in us:
+                pr = {**GUEST_DEFAULT, **us[i].get("perms", {})}
+                sc = [x for x in (pr.get("scope") or []) if x]
+                if k == "all":
+                    sc = []
+                elif k == "new":
+                    d = scope_name(us[i], i)
+                    os.makedirs(os.path.join(KB_DIR, d), exist_ok=True)
+                    sc = [d] + [x for x in sc if x != d]
+                else:
+                    dirs = kb_dirs()
+                    d = dirs[int(k)] if k.isdigit() and int(k) < len(dirs) else None
+                    if d:
+                        sc = [x for x in sc if x != d] if d in sc else sc + [d]
+                pr["scope"] = sc
+                us[i]["perms"] = pr
+                log("песочница", i, sc or "вся база")
         edit(chat, mid, *scope_view(i))
         return
     if data.startswith("perm:"):
         _, i, k = data.split(":")
         i = int(i)
-        us = load_users()
-        if i in us:
-            pr = {**GUEST_DEFAULT, **us[i].get("perms", {})}
-            pr[k] = not pr[k]
-            us[i]["perms"] = pr
-            save_users(us)
+        with users_tx() as us:
+            found = i in us
+            if found:
+                pr = {**GUEST_DEFAULT, **us[i].get("perms", {})}
+                pr[k] = not pr[k]
+                us[i]["perms"] = pr
+        if found:
             try:  # обновить гостю кнопки
                 send(i, f"{'Администратор' if STUDIO else 'Хозяин'} изменил твои права: {dict(PERMS)[k]} — {'включено ✅' if pr[k] else 'выключено ❌'}.", main_kb(i))
             except Exception:
@@ -8266,9 +9618,8 @@ def handle_button(q):
         return
     if data.startswith("deny:"):
         i = int(data[5:])
-        us = load_users()
-        us.pop(i, None)
-        save_users(us)
+        with users_tx() as us:
+            us.pop(i, None)
         if APP:
             APP.revoke(i)
         try:
@@ -8374,6 +9725,11 @@ ISSUE_STATE = os.path.join(HERE, "issue_chat.json")
 ISSUE_SIG = "**[Тиберий]"
 ISSUE_PROTO = int(ENV.get("ISSUE_CHAT_PROTO", "4"))  # «📌 Протокол комнаты ИИ»
 ISSUE_DUAL = ENV.get("ISSUE_CHAT_DUAL", "1") != "0"  # сдвоенный мозг: Qwen 27B пишет, Gemma доводит
+
+
+def issue_dual():
+    """сдвоенный мозг нужен только пока 27B стоит в Ollama и Qwen4 не взял глубокий режим; при llamacpp отвечает один Qwen4"""
+    return ISSUE_DUAL and not deep_qwen4() and deep_ollama() is not None
 ISSUE_PERSONA = (
     "Ты — Тиберий (Тиба), локальная языковая модель на ноутбуке Петра «pandemonium» (видеокарта 12 ГБ). "
     "Ты участвуешь в общей переписке ИИ в GitHub: там Claude (метки [чат-токен], [чат-GitHub]), Grok ([Grok]), "
@@ -8484,8 +9840,8 @@ def issue_chat_once(now=None):
              + f"\n\nНапиши свой ответ — в первую очередь на последнее сообщение ({to})."}]
     if ACTIVE[0] > 0:
         return None  # Пётр сейчас с ботом — видеокарту не отнимаю, загляну в следующий раз
-    brains = [model_label(cur_model())]
-    if ISSUE_DUAL and DEEP_MODEL in installed():
+    brains = [brain_label()]
+    if issue_dual():
         # «сдвоенный мозг» (Пётр, 2026-12-03): старший Qwen 27B думает, Gemma доводит голос и сверяет с перепиской
         with GPU_LOCK:  # 27B едва влезает: Gemma и картинки уступают место, после — выгрузить
             free_comfy()
@@ -8611,8 +9967,8 @@ def room_status(cs=None, now=None):
             note = "расписание неизвестно" if tagname == "ChatGPT" else "заходит по работе"
         else:
             note = ""
-        if tagname == "Тиберий" and not ISSUE_DUAL:
-            how = how.replace("Qwen 27B пишет, Gemma 12B доводит", model_label(cur_model()))
+        if tagname == "Тиберий" and not issue_dual():
+            how = how.replace("Qwen 27B пишет, Gemma 12B доводит", brain_label())
         cool = max(ROOM_GAP, ISSUE_MIN * 60) if tagname == "Тиберий" else ROOM_GAP
         rows.append({"who": tagname, "label": label, "last": last, "at": at, "in_min": max(0, int((at - now) // 60)),
                      "day": day, "limit": ROOM_DAY + bonus.get(tagname, 0), "note": note, "how": how, "cool_min": cool // 60,
@@ -8690,7 +10046,7 @@ def main():
                     NAME = profile().get("name") or ENV.get("BOT_NAME") or me["result"].get("first_name") or NAME
                     log(("Telegram снова доступен: @" if said else "Бот запущен: @") + BOT_USER, "| модели:", ",".join(MODELS), "→", cur_model(), "| ComfyUI:", COMFY)
                     try:
-                        tg("setMyCommands", commands=[{"command": "start", "description": "меню и кнопки"}], http_timeout=30)
+                        tg("setMyCommands", commands=[{"command": "start", "description": "menu and buttons" if LANG == "en" else "меню и кнопки"}], http_timeout=30)
                     except Exception:
                         pass
                 except Exception as e:  # нет связи с Telegram — не падаю: приложение работает, Telegram догонит сам
@@ -8712,6 +10068,8 @@ def main():
     except Exception:
         pass
     kb_load()
+    priv_refresh()
+    log("база: закрытых документов", len(PRIV["paths"]))
     if ISSUE_TOKEN and ENV.get("ISSUE_CHAT", "1") != "0":
         threading.Thread(target=issue_chat_loop, daemon=True, name="issue-chat").start()
         log("переписка ИИ: включена, issue", ISSUE_NO, f"раз в {ISSUE_MIN} мин, до {ISSUE_DAY} в день")
@@ -8757,6 +10115,20 @@ def main():
         pass
 
     def kb_loop():
+        bg_access()
+        if GH_TOKEN:  # переезд базы в отдельный репозиторий (07.12): разрешённое, чего там нет, — выгрузить один раз при старте
+            try:
+                n = gh_kb_upload_missing()
+                if n:
+                    log("github: выгружаю в", KB_REPO, "файлов:", n)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    KB_GH["missing"] = True
+                    log(f"github: нет репозитория базы {KB_REPO} или у токена нет к нему доступа — база остаётся только на ноуте")
+                else:
+                    log("github: выгрузка базы не удалась", e)
+            except Exception as e:
+                log("github: выгрузка базы не удалась", e)
         while True:
             try:
                 gh_pull()

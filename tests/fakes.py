@@ -12,6 +12,9 @@ def png(w=64, h=64):
 
 PNG = png()
 CALLS = []
+# скорость как у настоящей Ollama: 5 токенов за 0,25 с = 20 ток/с, запрос 300 токенов за 0,5 с = 600 ток/с (приборы, apptest)
+TIMINGS = {"eval_count": 5, "eval_duration": 250_000_000, "prompt_eval_count": 300, "prompt_eval_duration": 500_000_000, "load_duration": 10_000_000}
+LANG = "ru"  # en — фейковая модель отвечает по-английски (проверка английской версии)
 MODELS = ["gemma4:12b", "qwen3.5:9b", "bge-m3:latest", "gigachat-lightning:q4", "hf.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF:IQ3_XXS"]
 
 
@@ -59,13 +62,14 @@ class Ollama(Base):
             inp = j.get("input") or [""]
             inp = inp if isinstance(inp, list) else [inp]
             return self.out({"embeddings": [[((hash(t) >> i) & 7) / 7 + 0.01 for i in range(16)] for t in inp]})
-        if p.startswith("/api/chat"):
+        if p.startswith("/api/chat"):  # TIMINGS — цифры скорости, как у настоящей Ollama (приборы)
             msgs = j.get("messages") or []
             last = (msgs[-1].get("content") if msgs else "") or ""
             if j.get("format") or "JSON" in json.dumps(msgs, ensure_ascii=False)[-3000:]:
-                txt = json.dumps({"route": "chat", "prompt": "a cat in a space helmet", "answer": "ок", "tags": [], "title": "Тест"}, ensure_ascii=False)
+                txt = json.dumps({"route": "chat", "prompt": "a cat in a space helmet", "answer": "ок" if LANG == "ru" else "ok", "tags": [],
+                                  "title": "Тест" if LANG == "ru" else "Test"}, ensure_ascii=False)
             else:
-                txt = "Тестовый ответ модели. " + last[:40]
+                txt = "Тестовый ответ модели. " + last[:40] if LANG == "ru" else "Test model answer."
             if j.get("stream"):
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
@@ -74,12 +78,12 @@ class Ollama(Base):
                 for piece in (txt[:10], txt[10:]):
                     line = (json.dumps({"message": {"role": "assistant", "content": piece}, "done": False}, ensure_ascii=False) + "\n").encode()
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(line), line))
-                line = (json.dumps({"message": {"role": "assistant", "content": ""}, "done": True, "eval_count": 5}) + "\n").encode()
+                line = (json.dumps({"message": {"role": "assistant", "content": ""}, "done": True, **TIMINGS}) + "\n").encode()
                 self.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(line), line))
                 return
-            return self.out({"message": {"role": "assistant", "content": txt}, "done": True, "eval_count": 5})
+            return self.out({"message": {"role": "assistant", "content": txt}, "done": True, **TIMINGS})
         if p.startswith("/api/generate"):
-            return self.out({"response": "Тестовый ответ.", "done": True})
+            return self.out({"response": "Тестовый ответ." if LANG == "ru" else "Test answer.", "done": True})
         if p.startswith("/api/pull") or p.startswith("/api/create"):
             return self.out({"status": "success"})
         if p.startswith("/api/show"):

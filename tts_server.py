@@ -5,7 +5,8 @@
 
   GET  /        → {"ok": true, "loaded": …, "voices": […]}
   POST /tts     {"text": "…", "voice": "peter", "speed": 0.9, "pause": 0.7} → audio/wav (24 кГц, 16 бит, моно)
-  POST /stt     wav (16 кГц, моно) → {"text": "…"} — whisper-large-v3-turbo на видеокарте (папка STT_MODEL_DIR)
+  POST /stt     wav (16 кГц, моно) → {"text": "…"} — whisper-large-v3-turbo на видеокарте (папка STT_MODEL_DIR);
+                с STT_ENGINE=gigaam — GigaAM-v4 Сбера (RNN-T, сразу с пунктуацией), не вышло — сам распознаёт Whisper
   POST /warm    {"tts": true, "stt": true} — загрузить заранее (бот зовёт при открытии шара)
   POST /rerank  {"query": "…", "docs": ["…", …]} → {"scores": [...]} — bge-reranker-v2-m3 (RERANK_MODEL_DIR): точная оценка,
                 насколько кусок документа отвечает на вопрос; бот так пересортировывает найденное поиском
@@ -40,6 +41,12 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")  # всё уже лежит лок�
 
 STT_DIR = os.environ.get("STT_MODEL_DIR", os.path.join(MODEL_DIR, "whisper-turbo"))
 STT_LOCK = threading.Lock()
+# движок распознавания: whisper (по умолчанию) или gigaam — GigaAM-v4 (Сбер, MIT, RNN-T с пунктуацией; pip install gigaam в окружение голоса).
+# GigaAM не поставлена, не загрузилась или упала на фразе — распознаём Whisper и пишем причину в tts.log. Откат: STT_ENGINE=whisper.
+STT_ENGINE = os.environ.get("STT_ENGINE", "whisper").strip().lower()
+GIGAAM_MODEL = os.environ.get("GIGAAM_MODEL", "v4_rnnt")
+GIGAAM_DIR = os.environ.get("GIGAAM_DIR", os.path.join(MODEL_DIR, "gigaam"))  # сюда GigaAM сама скачает веса (~0.5 ГБ) при первой загрузке
+G = {"model": None, "failed": "", "last": 0.0}
 RR_DIR = os.environ.get("RERANK_MODEL_DIR", os.path.join(MODEL_DIR, "reranker"))
 RR_LOCK = threading.Lock()
 R = {"model": None, "tok": None, "last": 0.0}
@@ -132,7 +139,135 @@ def stt_unload():
     log("распознавание выгружено после простоя")
 
 
-def transcribe(data, prompt=""):
+def whisper_ready():
+    return os.path.exists(os.path.join(STT_DIR, "model.safetensors"))
+
+
+def gigaam_wanted():
+    """GigaAM выбрана в настройке и ещё не отказала"""
+    return STT_ENGINE == "gigaam" and not G["failed"]
+
+
+def stt_engine():
+    return "gigaam" if gigaam_wanted() else "whisper"
+
+
+def stt_ready():
+    if whisper_ready():
+        return True
+    if not gigaam_wanted():
+        return False
+    import importlib.util
+    return importlib.util.find_spec("gigaam") is not None
+
+
+def _gigaam_audio(path, sample_rate=16000):
+    """GigaAM читает звук через ffmpeg из PATH; у нас wav и так 16 кГц — читаем сами (как torchaudio.load для ESpeech)"""
+    import numpy as np
+    import soundfile as sf
+    import torch
+    a, sr = sf.read(path, dtype="float32", always_2d=True)
+    a = a.mean(axis=1)
+    if sr != sample_rate:
+        a = np.interp(np.linspace(0, len(a), int(len(a) * sample_rate / sr), endpoint=False), np.arange(len(a)), a).astype("float32")
+    return torch.from_numpy(np.ascontiguousarray(a))
+
+
+def gigaam_load():
+    if G["model"] is not None:
+        return
+    t = time.time()
+    try:
+        import gigaam
+        for mod in ("gigaam.model", "gigaam.vad_utils", "gigaam.utils"):
+            m = sys.modules.get(mod)
+            if m is not None and hasattr(m, "load_audio"):
+                m.load_audio = _gigaam_audio
+        try:
+            import torch
+            dev = "cuda" if torch.cuda.is_available() else "cpu"
+        except Exception:
+            dev = "cpu"
+        os.makedirs(GIGAAM_DIR, exist_ok=True)
+        G["model"] = gigaam.load_model(GIGAAM_MODEL, fp16_encoder=dev == "cuda", device=dev, download_root=GIGAAM_DIR)
+        G["dev"], G["mod"] = dev, gigaam
+    except Exception as e:
+        G["model"], G["failed"] = None, repr(e)[:300]
+        log("GigaAM не загрузилась — распознаю Whisper:", G["failed"])
+        raise
+    log(f"распознавание GigaAM ({GIGAAM_MODEL}) загружено за {time.time() - t:.1f} с на {dev}")
+
+
+def gigaam_unload():
+    if G["model"] is None:
+        return
+    G["model"] = None
+    import gc
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
+    log("GigaAM выгружена после простоя")
+
+
+def _wav_seconds(data):
+    try:
+        with wave.open(io.BytesIO(data)) as w:
+            return w.getnframes() / float(w.getframerate() or 16000)
+    except Exception:
+        return 0.0
+
+
+def _head_text(r):
+    """результат GigaAM: {"e2e": …, "raw": …} (две головы) или один результат; берём e2e — с пунктуацией"""
+    if isinstance(r, dict):
+        r = r.get("e2e") or r.get("raw") or next(iter(r.values()), "")
+    return getattr(r, "text", r if isinstance(r, str) else "")
+
+
+def gigaam_transcribe(data):
+    import tempfile
+    with STT_LOCK:
+        gigaam_load()
+        G["last"] = time.time()
+        fd, path = tempfile.mkstemp(suffix=".wav")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            if _wav_seconds(data) > 25:  # больше ~30 с GigaAM за раз не берёт — режет по паузам своим VAD
+                vad = os.path.join(GIGAAM_DIR, "vad.ckpt")  # детектор речи (~5 МБ) — в ту же папку, что и модель
+                if not os.path.exists(vad):
+                    G["mod"].load_model("vad", device="cpu", download_root=GIGAAM_DIR)
+                r = G["model"].transcribe_longform(path, vad_model_path=vad)
+                segs = r.get("e2e") or r.get("raw") if isinstance(r, dict) else r
+                text = " ".join(_head_text(s) for s in getattr(segs, "segments", segs or []))
+            else:
+                text = _head_text(G["model"].transcribe(path))
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        G["last"] = time.time()
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def transcribe(data, prompt="", lang="ru"):
+    """распознать wav → текст; движок — STT_ENGINE, при любой беде GigaAM — Whisper. lang=en — всегда Whisper (GigaAM только русский)"""
+    if lang == "en":
+        return whisper_transcribe(data, prompt, "en")
+    if gigaam_wanted():
+        try:
+            return gigaam_transcribe(data)
+        except Exception as e:
+            if not G["failed"]:
+                log("GigaAM не распознала фразу — эту распознаю Whisper:", repr(e)[:300])
+    return whisper_transcribe(data, prompt)
+
+
+def whisper_transcribe(data, prompt="", lang="ru"):
     import numpy as np
     import soundfile as sf
     import torch
@@ -148,7 +283,7 @@ def transcribe(data, prompt=""):
         kw = dict(truncation=False, padding="longest", return_attention_mask=True) if long else {}
         x = p(a, sampling_rate=16000, return_tensors="pt", **kw)
         feats = x.input_features.to(S["dev"], S["dt"])
-        gen = dict(language="ru", task="transcribe")
+        gen = dict(language="en" if lang == "en" else "ru", task="transcribe")
         if long:
             gen.update(attention_mask=x.attention_mask.to(S["dev"]), return_timestamps=True)
         if prompt:
@@ -219,7 +354,7 @@ def idle_watch():
     while True:
         time.sleep(20)
         IDLE = HOLD["idle"]
-        if M["model"] is None and S["model"] is None:
+        if M["model"] is None and S["model"] is None and G["model"] is None:
             HOLD["idle"] = globals()["IDLE"]
         if M["model"] is not None and time.time() - M["last"] > IDLE and LOCK.acquire(timeout=1):
             try:
@@ -229,6 +364,12 @@ def idle_watch():
         if S["model"] is not None and time.time() - S["last"] > IDLE and STT_LOCK.acquire(timeout=1):
             try:
                 stt_unload()
+            finally:
+                STT_LOCK.release()
+        if G["model"] is not None and time.time() - G["last"] > IDLE and STT_LOCK.acquire(timeout=1):
+            try:
+                gigaam_unload()
+                S["warmed"] = False
             finally:
                 STT_LOCK.release()
         if R["model"] is not None and time.time() - R["last"] > max(IDLE, RERANK_IDLE) and RR_LOCK.acquire(timeout=1):
@@ -397,7 +538,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.reply(200, {"ok": True, "loaded": M["model"] is not None, "voices": voices(),
-                         "stt": os.path.exists(os.path.join(STT_DIR, "model.safetensors")), "stt_loaded": S["model"] is not None and bool(S.get("warmed")), "tts_warm": bool(M.get("warmed")) or not M.get("ov"),
+                         "stt": stt_ready(), "stt_loaded": (S["model"] is not None or G["model"] is not None) and bool(S.get("warmed")),
+                         "stt_engine": stt_engine(), "stt_fallback": G["failed"], "tts_warm": bool(M.get("warmed")) or not M.get("ov"),
                          "rerank": rr_ready(), "rerank_loaded": R["model"] is not None,
                          "engine": "omnivoice" if ENGINE == "omnivoice" and ov_ready() else "espeech", "ver": VER})
 
@@ -408,7 +550,8 @@ class H(BaseHTTPRequestHandler):
             try:
                 from urllib.parse import parse_qs, urlparse
                 t = time.time()
-                text = transcribe(raw, (parse_qs(urlparse(self.path).query).get("prompt") or [""])[0])
+                qs = parse_qs(urlparse(self.path).query)
+                text = transcribe(raw, (qs.get("prompt") or [""])[0], (qs.get("lang") or ["ru"])[0])
                 log(f"распознал за {time.time() - t:.1f} с: {text[:60]}")
                 return self.reply(200, {"text": text})
             except Exception as e:
@@ -429,6 +572,8 @@ class H(BaseHTTPRequestHandler):
                 unload()
             with STT_LOCK:
                 stt_unload()
+                gigaam_unload()
+                S["warmed"] = False
             HOLD["idle"] = IDLE
             return self.reply(200, {"ok": True})
         if self.path == "/warm":
@@ -438,10 +583,17 @@ class H(BaseHTTPRequestHandler):
 
             def warm():
                 try:
-                    if j.get("stt", True) and os.path.exists(os.path.join(STT_DIR, "model.safetensors")):
+                    if j.get("stt", True) and stt_ready():
                         with STT_LOCK:
-                            stt_load()
-                            S["last"] = time.time()
+                            if gigaam_wanted():
+                                try:
+                                    gigaam_load()
+                                    G["last"] = time.time()
+                                except Exception:
+                                    pass  # причина уже в журнале; дальше — Whisper
+                            if not gigaam_wanted():
+                                stt_load()
+                                S["last"] = time.time()
                         if not S.get("warmed"):  # первый прогон на видеокарте — ~20 с; пусть случится до первой фразы, а не на ней
                             import numpy as np
                             t = time.time()

@@ -78,6 +78,17 @@ s, j = req("api/send", {"text": "привет из приложения"}, tok=T
 check("send текст", s == 200, (s, j))
 ev = events(TO, j.get("mid", 0), want=lambda e: e.get("type") == "bot" and "Тестовый" in json.dumps(e, ensure_ascii=False))
 check("ответ пришёл событием", any("Тестовый" in json.dumps(e, ensure_ascii=False) for e in ev), [e.get("type") for e in ev])
+# приборы: после ответа — цифры самой Ollama (фейк: 5 токенов за 0,25 с, запрос 300 за 0,5 с), только хозяину
+s, j = req("api/stats", tok=TO)
+_l = (j or {}).get("last") or {}
+check("api/stats: после ответа — скорость из eval_*/prompt_eval_* Ollama", s == 200 and _l.get("engine") == "ollama" and _l.get("gen_tps") == 20.0
+      and _l.get("prompt_tps") == 600.0 and _l.get("model") == "gemma4:12b" and j.get("count", 0) >= 1, (s, _l))
+check("api/stats: мозг и железо в ответе", s == 200 and j.get("brain", {}).get("engine") == "ollama" and isinstance(j.get("hw"), dict) and isinstance(j.get("hist"), list), (s, str(j)[:200]))
+s, j = req("api/stats", tok=TG)
+check("api/stats: гостю — нет", s == 403, s)
+s, j = req("api/stats")
+check("api/stats: без входа — нет", s == 401, s)
+check("api/me: «Приборы» — хозяину да, гостю нет", req("api/me", tok=TO)[1].get("stats") is True and req("api/me", tok=TG)[1].get("stats") is False)
 s, j = req("api/send", {"text": "нарисуй кота"}, tok=TO)
 ev = events(TO, j.get("mid", 0), want=lambda e: e.get("img"))
 imgs = [e["img"] for e in ev if e.get("img")]
@@ -520,6 +531,46 @@ with sync_playwright() as P:
                 pg.click("#fleetX"); pg.wait_for_timeout(300)
                 if _fd:
                     B.fleet_data = _fd
+                # приборы: экран из меню, цифры обновляются сами после ответа, карточка для скрина — PNG
+                B.STATS.reset()
+                B.STATS.HW.update(t=time.time() + 3600, d={"name": "RTX 5070 Ti Laptop GPU", "util": 87.0, "temp": 64.0, "vram_used_gb": 11.6,
+                                                         "vram_total_gb": 11.9, "power_w": 92.4, "ram_used_gb": 21.3, "ram_total_gb": 31.6})
+                pg.click("#menuBtn"); pg.wait_for_timeout(400)
+                check(f"веб {name}: в меню хозяина — «Приборы»", pg.is_visible("#sheetStats"))
+                pg.click("#sheetStats"); pg.wait_for_timeout(1200)
+                check(f"веб {name}: приборы открылись, замеров пока нет", pg.is_visible("#pribory") and "Замеров пока нет" in pg.inner_text("#prbBody"), pg.inner_text("#prbBody")[:200])
+                check(f"веб {name}: видеокарта и память на экране", "RTX 5070 Ti Laptop GPU" in pg.inner_text("#prbBody") and "11.6 / 11.9" in pg.inner_text("#prbBody"))
+                threading.Thread(target=B.ollama_chat, args=([{"role": "user", "content": "расскажи про кота в скафандре"}],),  # ответ основной модели, как из чата
+                                 kwargs={"on_text": lambda t, th: None}, daemon=True).start()
+                for _ in range(120):  # очередь чата могла быть занята прошлыми проверками
+                    pg.wait_for_timeout(500)
+                    if pg.inner_text("#prbGen") != "—":
+                        break
+                check(f"веб {name}: после ответа цифры обновились сами (= цифры Ollama)", pg.inner_text("#prbGen") == "20.0" and pg.inner_text("#prbPrompt") == "600",
+                      (pg.inner_text("#prbGen"), pg.inner_text("#prbPrompt"), B.STATS.COUNT[0], str(B.STATS.last())[:200]))
+                _t0 = time.time() - 200
+                for i, (e_, tps) in enumerate([("ollama", 74.8), ("ollama", 71.2), ("llama.cpp", 5.1), ("llama.cpp", 4.9), ("llama.cpp", 38.6), ("llama.cpp", 41.2),
+                                               ("llama.cpp", 43.9), ("ollama", 76.5), ("llama.cpp", 44.7), ("llama.cpp", 46.3), ("llama.cpp", 45.1), ("llama.cpp", 47.8)]):
+                    if e_ == "llama.cpp":
+                        B.STATS.record(e_, {"model": "Qwen4-35B-A3B", "timings": {"predicted_per_second": tps, "predicted_n": 300, "prompt_per_second": 612.4,
+                                                                                 "prompt_n": 1800, "prompt_ms": 2939}}, _t0 + i, _t0 + i + 1.4, ctx=32768, stream=True)
+                    else:
+                        B.STATS.record(e_, {"eval_count": 300, "eval_duration": int(300 / tps * 1e9), "prompt_eval_count": 1800, "prompt_eval_duration": 900_000_000},
+                                       _t0 + i, _t0 + i + 0.9, model="gemma4:12b", ctx=12288, stream=True)
+                pg.wait_for_timeout(3800)
+                check(f"веб {name}: последний ответ Qwen4 — цифры и график", pg.inner_text("#prbGen") == "47.8" and pg.inner_text("#prbTtft") == "1.4"
+                      and pg.locator(".prb-chart circle").count() == len(B.STATS.history()), (pg.inner_text("#prbGen"), pg.locator(".prb-chart circle").count()))
+                pg.screenshot(path=f"/tmp/shots/app-{name}-pribory.png")
+                pg.click("#prbCardBtn"); pg.wait_for_timeout(2500)
+                _src = pg.get_attribute("#prbCardImg", "src") or ""
+                _png = base64.b64decode(_src.split(",", 1)[1]) if _src.startswith("data:image/png;base64,") else b""
+                if _png:
+                    open(f"/tmp/shots/pribory-card-{name}.png", "wb").write(_png)
+                check(f"веб {name}: карточка для скрина — PNG 1080×1350 одним нажатием", pg.is_visible("#prbCard") and _png[:4] == b"\x89PNG"
+                      and _png[16:24] == (1080).to_bytes(4, "big") + (1350).to_bytes(4, "big") and len(_png) > 30000, (len(_png), _png[16:24]))
+                check(f"веб {name}: «Скачать PNG» — та же картинка", pg.get_attribute("#prbDl", "href") == _src and pg.get_attribute("#prbDl", "download") == "tiberius-pribory.png")
+                pg.click("#prbCardX"); pg.click("#prbX"); pg.wait_for_timeout(300)
+                check(f"веб {name}: приборы закрылись", not pg.is_visible("#pribory"))
             if name == "phone":  # голосовой режим: шар открылся и слушает, ответ звучит, потом снова слушает
                 check("веб: шар спрятан (TALK_UI выключен)", not pg.is_visible("#talkBtn"))
                 pg.evaluate("document.getElementById('talkBtn').hidden = false")  # код шара оставлен — проверяем, что он жив

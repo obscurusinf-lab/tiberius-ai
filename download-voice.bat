@@ -16,6 +16,10 @@ call :get "%V%\ru_RU-dmitri-medium.onnx" %R%/dmitri/medium/ru_RU-dmitri-medium.o
 call :get "%V%\ru_RU-dmitri-medium.onnx.json" %R%/dmitri/medium/ru_RU-dmitri-medium.onnx.json
 call :get "%V%\ru_RU-denis-medium.onnx" %R%/denis/medium/ru_RU-denis-medium.onnx
 call :get "%V%\ru_RU-denis-medium.onnx.json" %R%/denis/medium/ru_RU-denis-medium.onnx.json
+rem английский голос для тех, кто выбрал English (/lang en или LANG=en); другой — TTS_VOICE_EN в .env
+set E=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US
+call :get "%V%\en_US-amy-medium.onnx" %E%/amy/medium/en_US-amy-medium.onnx
+call :get "%V%\en_US-amy-medium.onnx.json" %E%/amy/medium/en_US-amy-medium.onnx.json
 rem ffmpeg — перегонять голосовые Telegram (ogg) и айфона (m4a)
 call :get "%T%\ffmpeg.zip" https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
 if not exist "%V%\ffmpeg.exe" ( tar -xf "%T%\ffmpeg.zip" -C "%T%" & for /r "%T%" %%f in (ffmpeg.exe) do if exist "%%f" copy /y "%%f" "%V%\ffmpeg.exe" >nul )

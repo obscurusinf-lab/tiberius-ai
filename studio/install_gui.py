@@ -24,10 +24,11 @@ def args_ns(o):
     return types.SimpleNamespace(
         dir=os.path.abspath(os.path.expanduser(o.get("dir") or default_dir())), project=o.get("project") or "studio",
         all=bool(o.get("all")), only=o.get("only") or None, skip=o.get("skip") or None,
-        hf_mirror=o.get("hf_mirror") or None, name=o.get("name") or "Tiberius", admin=o.get("admin") or "Администратор",
-        support=o.get("support") or "в поддержку", dry_run=bool(o.get("dry", False)),
+        hf_mirror=o.get("hf_mirror") or None, name=o.get("name") or "Tiberius",
+        admin=o.get("admin") or ("Administrator" if o.get("lang") == "en" else "Администратор"),
+        support=o.get("support") or ("support" if o.get("lang") == "en" else "в поддержку"), lang="en" if o.get("lang") == "en" else "ru", dry_run=bool(o.get("dry", False)),
         tg_token=(o.get("tg_token") or "").strip() if o.get("tg_on") else None, tg_name=o.get("tg_name") or None, tg_proxy=o.get("tg_proxy") or None,
-        updates=bool(o.get("updates")), report=bool(o.get("updates") and o.get("report")))
+        updates=bool(o.get("updates")), report=bool(o.get("updates") and o.get("report")), mode=o.get("mode") if o.get("mode") in I.MODES else None)
 
 
 def default_dir():
@@ -54,7 +55,11 @@ def do_probe(o):
     tags, listed = p["software"].get("ollama_models") or [], I.comfy_listed()
     have = {m["id"]: I.have_model(m, tags, mdir, listed) for m in cat}
     warn = {m["id"]: I.warns(m, p, vram) for m in cat}
-    return {"probe": p, "catalog": cat, "fit": fit, "warn": warn, "plan": plan, "have": have, "defaults": {"dir": a.dir, "port": free_port(I.PORTS["app"])}, "os": I.OS,
+    try:  # режим уже стоящей установки — мастер предложит его же (поверх режим сам не меняется)
+        mode = I.norm_mode(I.existing_env(a.dir).get("TIBERIUS_MODE"))
+    except ValueError:
+        mode = None
+    return {"probe": p, "catalog": cat, "fit": fit, "warn": warn, "plan": plan, "have": have, "defaults": {"dir": a.dir, "port": free_port(I.PORTS["app"])}, "os": I.OS, "mode": mode,
             "update_host": I.update_host()}
 
 
@@ -109,6 +114,10 @@ def check_input(o):
         os.remove(t)
     except OSError as e:
         return f"В папку «{d}» нельзя записать ({e.strerror or e}). Выберите другую — например, на другом диске или в своей папке пользователя."
+    try:
+        o["mode"] = I.norm_mode(o.get("mode"))
+    except ValueError:
+        return "Непонятно, для кого ставится Tiberius — вернитесь на первый экран и выберите режим заново."
     if o.get("tg_on"):
         if not (o.get("tg_token") or "").strip():
             return "Включён Telegram, но нет токена бота. Вставьте токен от @BotFather или выключите Telegram."

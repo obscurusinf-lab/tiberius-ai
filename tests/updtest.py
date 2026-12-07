@@ -35,6 +35,7 @@ UPD_URL = f"http://127.0.0.1:{srv.server_address[1]}/tiberius-updates/open"
 
 # ---- 1. установщик: что пишет в .env
 import install as I  # noqa: E402
+I.remember = lambda d: None  # временные папки теста не попадают в список установок программы
 
 for upd, rep, want in ((False, False, ("0", "0")), (True, False, ("1", "0")), (True, True, ("1", "1")), (False, True, ("0", "0"))):
     d = tempfile.mkdtemp()
@@ -174,7 +175,11 @@ try:
         pg = br.new_page(viewport={"width": 1240, "height": 1100})
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        if env_bak is not None:
+        pg.goto(url); pg.wait_for_timeout(4000)
+        managed = pg.evaluate("() => S.mode === 'manage'")  # установка из MG_DIR видна программе
+        if env_bak is not None and not managed:
+            print("--- экран «Сервер» пропущен: программа не видит установку", MG)
+        if env_bak is not None and managed:
             M.set_env(MG, {"UPDATE_CHECK": "0"})
             pg.goto(url); pg.wait_for_timeout(4000)
             pg.locator("#steps > *", has_text="Сервер").first.click(); pg.wait_for_timeout(3000)
@@ -193,6 +198,8 @@ try:
             more.first.click(); pg.wait_for_timeout(800)
             pg.get_by_role("button", name=re.compile("Поставить Tiberius сюда")).first.click()
             pg.wait_for_timeout(8000)
+        if pg.evaluate("() => !S.data"):  # чистая машина (сервер GitHub): установок нет — мастер запускаем сами
+            pg.evaluate("() => startWizard()"); pg.wait_for_timeout(9000)
         pg.evaluate("() => go(2)"); pg.wait_for_timeout(1500)
         check("мастер: галочка «Проверять обновления у автора» есть и выключена",
               pg.locator("#updsw").count() == 1 and "on" not in pg.get_attribute("#updsw", "class"))

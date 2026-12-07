@@ -14,7 +14,7 @@ bot.py перехватывает tg()/tg_photo()/tg_file() для таких ч
 (выдаёт хозяин в «👥 Доступ» / «⚙️ Настройки»). Токен приложение шлёт в заголовке X-Token.
 Только стандартная библиотека.
 """
-import base64, hashlib, hmac, http.client, json, os, re, secrets, threading, time, urllib.parse
+import contextlib, base64, hashlib, hmac, http.client, json, os, re, secrets, threading, time, urllib.parse, uuid
 
 B = None  # модуль бота (bot.py), задаётся в start()
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,8 +37,19 @@ KNOCK_IP = {}  # ip -> [время] — не больше 5 стуков в ча
 KNOCK_TTL = 48 * 3600
 STATIC = {"": "index.html", "index.html": "index.html", "work.html": "work.html", "manifest.json": "manifest.json",
           "icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "apple-touch-icon.png": "apple-touch-icon.png",
-          "onest-cyr.woff2": "onest-cyr.woff2", "onest-lat.woff2": "onest-lat.woff2"}  # шрифт свой: без Google и без интернета
-CTYPE = {".html": "text/html; charset=utf-8", ".json": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2"}
+          "onest-cyr.woff2": "onest-cyr.woff2", "onest-lat.woff2": "onest-lat.woff2",  # шрифт свой: без Google и без интернета
+          "i18n.js": "i18n.js"}  # английская версия: переводчик страницы + словарь web/i18n-en.json
+CTYPE = {".html": "text/html; charset=utf-8", ".json": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2",
+         ".js": "application/javascript; charset=utf-8"}
+
+
+def page_lang(q, headers):
+    """язык страницы: ?lang= (после выбора /lang) → кука tlang → LANG из .env. Русский — страница байт в байт как была."""
+    v = (q.get("lang") or [""])[0]
+    if not v:
+        m = re.search(r"(?:^|;\s*)tlang=(\w+)", headers.get("cookie", ""))
+        v = m.group(1) if m else ""
+    return getattr(B, "norm_lang", lambda x: "")(v) or getattr(B, "LANG", "ru")
 
 
 def log(*a):
@@ -46,17 +57,165 @@ def log(*a):
 
 
 # ---------- учётки ----------
-def load_users():
+# ---------- общие файлы: замок между процессами + атомарная запись ----------
+# Такой же блок лежит в bot.py (здесь он нужен, потому что командная строка app.py работает без bot.py) — правьте оба одинаково.
+# bot.py и app.py — разные процессы, поэтому замок — файл «<имя>.lock» (fcntl на Linux/macOS, msvcrt на Windows), а не threading.Lock.
+import contextlib
+try:
+    import fcntl as _fcntl
+except ImportError:  # Windows
+    _fcntl = None
+try:
+    import msvcrt as _msvcrt
+except ImportError:
+    _msvcrt = None
+_FLOCK_T, _FLOCK_G = {}, threading.Lock()
+
+
+class StoreError(Exception):
+    """файл не прочитался (антивирус, обрыв записи) — менять и сохранять его сейчас нельзя, иначе затрём список"""
+
+
+@contextlib.contextmanager
+def file_lock(path, timeout=20):
+    """замок на файл между потоками и процессами; внутри одного потока вложенный вход безопасен"""
+    with _FLOCK_G:
+        ent = _FLOCK_T.setdefault(path, [threading.RLock(), 0])
+    if not ent[0].acquire(timeout=timeout):
+        raise StoreError(f"замок {os.path.basename(path)} занят дольше {timeout} с")
     try:
-        return json.load(open(USERS, encoding="utf-8"))
-    except Exception:
-        return {}
+        ent[1] += 1
+        fh = None
+        if ent[1] == 1:
+            fh = open(path + ".lock", "a+b")
+            end = time.time() + timeout
+            while True:
+                try:
+                    if _fcntl:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                    elif _msvcrt:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.time() > end:
+                        fh.close()
+                        raise StoreError(f"замок {os.path.basename(path)} (другой процесс) занят дольше {timeout} с")
+                    time.sleep(0.02)
+        try:
+            yield
+        finally:
+            if fh is not None:
+                try:
+                    if _fcntl:
+                        _fcntl.flock(fh.fileno(), _fcntl.LOCK_UN)
+                    elif _msvcrt:
+                        fh.seek(0)
+                        _msvcrt.locking(fh.fileno(), _msvcrt.LK_UNLCK, 1)
+                finally:
+                    fh.close()
+    finally:
+        ent[1] -= 1
+        ent[0].release()
+
+
+def atomic_write(path, text):
+    """записать файл целиком: свой временный файл у каждого писателя, затем os.replace (читатель видит старое или новое целиком)"""
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            try:
+                os.fsync(f.fileno())
+            except OSError:
+                pass
+        for i in range(10):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:  # Windows: файл в этот миг читают
+                if i == 9:
+                    raise
+                time.sleep(0.05 * (i + 1))
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def read_text_retry(path, tries=5):
+    """прочитать файл; FileNotFoundError — как есть, остальное — несколько попыток, потом StoreError"""
+    err = None
+    for i in range(tries):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError:
+            raise
+        except OSError as e:
+            err = e
+            time.sleep(0.05 * (i + 1))
+    raise StoreError(f"{os.path.basename(path)}: {err!r}")
+
+
+def read_json_strict(path, tries=4):
+    """JSON-файл → объект; нет файла → FileNotFoundError; не читается или не JSON → StoreError (а не пустой словарь)"""
+    err = None
+    for i in range(tries):
+        txt = read_text_retry(path)
+        try:
+            return json.loads(txt)
+        except ValueError as e:
+            err = e
+            time.sleep(0.05 * (i + 1))
+    raise StoreError(f"{os.path.basename(path)}: не JSON ({err})")
+
+
+_GOOD = {}
+
+
+def _users_read():
+    d = read_json_strict(USERS) if os.path.exists(USERS) else {}
+    if not isinstance(d, dict):
+        raise StoreError("app_users.json: ожидался объект")
+    return d
+
+
+def load_users():
+    """только чтение. Не прочитался → в журнал и последний удачный список (пустым его никто потом не перезапишет)"""
+    try:
+        d = _users_read()
+        _GOOD["users"] = d
+        return d
+    except Exception as e:
+        try:
+            log("ERROR app_users.json не прочитался — беру прошлый список, ничего не сохраняю:", repr(e)[:200])
+        except Exception:
+            pass
+        return json.loads(json.dumps(_GOOD.get("users", {})))
 
 
 def save_users(d):
-    tmp = USERS + ".tmp"
-    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(tmp, USERS)
+    """записать весь файл (замок + атомарно). Менять учётки — через users_tx()"""
+    with file_lock(USERS):
+        atomic_write(USERS, json.dumps(d, ensure_ascii=False, indent=1))
+    _GOOD["users"] = json.loads(json.dumps(d))
+
+
+@contextlib.contextmanager
+def users_tx():
+    """with UL, users_tx() as us: … — прочитать, поменять, записать под одним замком (потоки и процессы: bot.py, CLI).
+    Файл не прочитался → StoreError, ничего не записано. Исключение внутри → не записываем. Не менялось → не пишем."""
+    with file_lock(USERS):
+        d = _users_read()
+        before = json.dumps(d, sort_keys=True)
+        yield d
+        if json.dumps(d, sort_keys=True) != before:
+            atomic_write(USERS, json.dumps(d, ensure_ascii=False, indent=1))
+        _GOOD["users"] = json.loads(json.dumps(d))
 
 
 TR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
@@ -76,8 +235,7 @@ def pw_hash(pw, salt):
 
 def issue_password(uid, name):
     """Создать/сбросить вход для uid → (логин, пароль). Старые входы (токены) сбрасываются."""
-    with UL:
-        us = load_users()
+    with UL, users_tx() as us:
         login = next((k for k, v in us.items() if v.get("uid") == uid), None)
         if not login:
             base = slug(name) or f"user{str(uid)[-4:]}"
@@ -87,17 +245,14 @@ def issue_password(uid, name):
         pw = "-".join("".join(secrets.choice("abcdefghkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(3))
         salt = secrets.token_hex(16)
         us[login] = {"uid": uid, "name": name or login, "salt": salt, "hash": pw_hash(pw, salt), "tokens": {}}
-        save_users(us)
     log("выдан вход", login, uid)
     return login, pw
 
 
 def revoke(uid):
-    with UL:
-        us = load_users()
+    with UL, users_tx() as us:
         for k in [k for k, v in us.items() if v.get("uid") == uid]:
             us.pop(k)
-        save_users(us)
 
 
 def login_of(uid):
@@ -112,11 +267,9 @@ def check_token(tok):
         t = v.get("tokens", {}).get(th)
         if t is not None:
             if time.time() - t > 6 * 3600:  # отметить, что устройство живо (не чаще раза в 6 часов)
-                with UL:
-                    us = load_users()
+                with UL, users_tx() as us:
                     if th in us.get(login, {}).get("tokens", {}):
                         us[login]["tokens"][th] = int(time.time())
-                        save_users(us)
             return v
     return None
 
@@ -173,12 +326,10 @@ def api_qr(body, ip=""):
         if ip:
             IP_FAILS[ip] = recent + [time.time()]
         return 401, {"error": "QR-код устарел или уже использован — покажите новый на станции."}
-    with UL:
-        us = load_users()
+    with UL, users_tx() as us:
         if q["login"] not in us:
             return 401, {"error": "Этого входа больше нет."}
         tok = new_token(us, q["login"])
-        save_users(us)
         name = us[q["login"]]["name"]
     log("вход по QR", q["login"])
     return 200, {"token": tok, "name": name}
@@ -244,11 +395,9 @@ def api_knock_status(body):
         if B.perms_of(k["uid"]) is None:
             return 200, {"state": "pending"}
         issue_password(k["uid"], k["name"])  # учётка (пароль никому не показываем — вход по токену этого устройства)
-        with UL:
-            us = load_users()
+        with UL, users_tx() as us:
             login = next(l for l, v in us.items() if v.get("uid") == k["uid"])
             tok = new_token(us, login)
-            save_users(us)
         d.pop(rid)
         knocks_save(d)
     log("впущен по стуку", k["name"], k["uid"])
@@ -278,8 +427,7 @@ def api_login(body, ip=""):
     recent = [x for x in IP_FAILS.get(ip, []) if time.time() - x < 900]
     if ip and len(recent) >= 20:
         return 429, {"error": "Слишком много неудачных входов с этого адреса. Попробуйте через 15 минут."}
-    with UL:
-        us = load_users()
+    with UL, users_tx() as us:
         u = us.get(login)
         if not u or not hmac.compare_digest(pw_hash(pw, u["salt"]), u["hash"]):
             FAILS[login] = (n + 1, time.time())
@@ -291,7 +439,6 @@ def api_login(body, ip=""):
         else:
             FAILS.pop(login, None)
             tok = new_token(us, login)
-            save_users(us)
     if u is None:
         time.sleep(1)  # притормозить перебор — уже без блокировки, чтобы не задерживать чужие входы
         return 401, {"error": "Неверный логин или пароль."}
@@ -457,13 +604,16 @@ def api(method, path, q, headers, body):
         return 200, {"name": u["name"], "bot": B.NAME, "epoch": EPOCH, "owner": B.is_admin(uid),
                      "work": bool((B.is_admin(uid) or _p.get("kb")) and B.module_on("scenes")),  # окно разбора сценария (work.html)
                      "talk": getattr(B, "TALK_UI", False),
-                     "room": bool(B.is_admin(uid) and getattr(B, "ISSUE_TOKEN", "")),  # комната ИИ (issue #3) — только у Петра  # шар разговора спрятан: на 12 ГБ живого разговора не выходит (1.4.57)
-                     "menu": [[b["text"] for b in row] for row in kb["keyboard"]]}
+                     "room": bool(B.is_admin(uid) and getattr(B, "ISSUE_TOKEN", "")),
+                     "stats": bool(B.is_admin(uid) and hasattr(B, "stats_data")),  # экран «Приборы» — только хозяину  # комната ИИ (issue #3) — только у Петра  # шар разговора спрятан: на 12 ГБ живого разговора не выходит (1.4.57)
+                     "menu": [[b["text"] for b in row] for row in kb["keyboard"]],
+                     "lang": B.lang_of(chat) if hasattr(B, "lang_of") else "ru"}  # язык человека (/lang): страница сама перейдёт на него
     if path in ("api/scene", "api/scene/tag"):  # панель сцены: одна на все кнопки «Сцена N», листание, проверка меток
         p = B.perms_of(uid) or {}
         if not (B.is_admin(uid) or p.get("kb")):
             return 403, {"error": "Нет доступа к базе."}
         B.CUR.kbs = B.kb_scope(uid, p)  # песочница гостя — и в этом потоке
+        B.CUR.owner_ok = B.is_admin(uid)  # приложение — личное: хозяину видны и закрытые документы
         try:
             if path == "api/scene":
                 d = B.scene_data(str(q.get("id", [""])[0])[:12])
@@ -472,16 +622,17 @@ def api(method, path, q, headers, body):
             ok = B.scene_tag_verdict(str(j.get("id", ""))[:12], int(j.get("tag", 0)), bool(j.get("ok")))
             return (200, {"ok": True}) if ok else (404, {"error": "Метка не найдена."})
         finally:
-            B.CUR.kbs = []
+            B.CUR.kbs, B.CUR.owner_ok = [], False
     if path.startswith("api/work/"):  # окно сверки (work.html): проекты, сцены, метки двух моделей, правка человеком
         p = B.perms_of(uid) or {}
         if not (B.is_admin(uid) or p.get("kb")):
             return 403, {"error": "Нет доступа к базе."}
         B.CUR.kbs = B.kb_scope(uid, p)
+        B.CUR.owner_ok = B.is_admin(uid)
         try:
             return work_api(path[9:], q, body or {})
         finally:
-            B.CUR.kbs = []
+            B.CUR.kbs, B.CUR.owner_ok = [], False
     if path == "api/fleet":  # схема клиентов — только администратору (у Петра; отчёты лежат на сервере)
         if not B.is_admin(uid):
             return 403, {"error": "Только для администратора."}
@@ -489,6 +640,10 @@ def api(method, path, q, headers, body):
             return 200, B.fleet_data()
         except Exception as e:
             return 502, {"error": f"Не достал отчёты с сервера: {e}"}
+    if path == "api/stats":  # приборы: скорость ответов, мозг, видеокарта — только хозяин (экран «Приборы»)
+        if not B.is_admin(uid) or not hasattr(B, "stats_data"):
+            return 403, {"error": "Только для администратора."}
+        return 200, B.stats_data()
     if path == "api/room":  # режим комнаты ИИ — только хозяин (2026-12-03)
         if not B.is_admin(uid) or not getattr(B, "ISSUE_TOKEN", ""):
             return 403, {"error": "Комната ИИ не подключена."}
@@ -541,11 +696,12 @@ def api(method, path, q, headers, body):
         if sc:  # вопрос из окна «Разбор сценария»: модели — текст открытой сцены (в чате видно только сам вопрос)
             try:
                 B.CUR.kbs = B.kb_scope(uid, B.perms_of(uid) or {})
+                B.CUR.owner_ok = B.is_admin(uid)
                 text = B.scene_context(sc) + text
             except Exception as e:
                 B.log("scene_context:", e)
             finally:
-                B.CUR.kbs = []
+                B.CUR.kbs, B.CUR.owner_ok = [], False
         run_bot(B.handle, {"chat": {"id": chat}, "from": fake_from(u), "text": text, "message_id": mid}, uid)
         return 200, {"ok": True, "mid": mid}
     if path == "api/button" and method == "POST":
@@ -598,7 +754,7 @@ def api(method, path, q, headers, body):
         return 200, {"ok": True}
     if path == "api/talk/fillers":  # короткие отклики голосом («Так.», «Угу.») — шар играет сразу после фразы
         ids = []
-        for data in (B.talk_fillers() if hasattr(B, "talk_fillers") else []):
+        for data in (B.talk_fillers() if hasattr(B, "talk_fillers") and getattr(B, "lang_of", lambda c: "ru")(chat) != "en" else []):  # отклики — русские
             iid = secrets.token_urlsafe(9)
             with LOCK:
                 IMAGES[iid] = (data, "audio/wav", uid)
@@ -717,8 +873,12 @@ def respond(method, raw_path, headers, body_bytes):
         fn = os.path.join(WEB, STATIC[path])
         try:
             data = open(fn, "rb").read()
+            if STATIC[path] == "i18n.js":  # словарь вместе с переводчиком — одним файлом
+                data = b"window.TI_DICT=" + open(os.path.join(WEB, "i18n-en.json"), "rb").read().strip() + b";\n" + data
             if STATIC[path] in ("index.html", "work.html"):
                 data = data.replace(b"__UI_VER__", ui_ver().encode())
+                if page_lang(q, headers) == "en":
+                    data = data.replace(b"<head>", b'<head>\n<script src="i18n.js?v=' + ui_ver().encode() + b'"></script>', 1)
                 if B.STUDIO:  # у заказчика — его имя помощника и без Петра/Telegram
                     nm = B.NAME.replace("&", "&amp;").replace("<", "&lt;").encode()
                     data = (data.replace("Тиберий".encode(), nm)
@@ -890,11 +1050,18 @@ def _cli():
     q = sub.add_parser("qr", help="одноразовый код входа для QR (3 минуты)")
     q.add_argument("login")
     args = ap.parse_args()
-    bot_users = os.path.join(HERE, "users.json")
-    try:
-        bu = json.load(open(bot_users, encoding="utf-8"))
-    except Exception:
-        bu = {}
+    bot_users = os.path.join(HERE, "users.json")  # его же меняет bot.py: тот же замок «users.json.lock», что и там
+
+    def bot_users_edit(fn):
+        """прочитать users.json бота, поменять fn(d), записать — под замком и атомарно; не прочитался → ошибка, файл цел"""
+        with file_lock(bot_users):
+            try:
+                bu = read_json_strict(bot_users)
+            except FileNotFoundError:
+                bu = {}
+            fn(bu)
+            atomic_write(bot_users, json.dumps(bu, ensure_ascii=False, indent=1))
+
     if args.cmd == "list":
         own = open(os.path.join(HERE, "owner.txt")).read().split() if os.path.exists(os.path.join(HERE, "owner.txt")) else []
         for login, v in load_users().items():
@@ -908,8 +1075,7 @@ def _cli():
         if not u:
             raise SystemExit("нет такого логина")
         revoke(u["uid"])
-        bu.pop(str(u["uid"]), None)
-        json.dump(bu, open(bot_users, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        bot_users_edit(lambda bu: bu.pop(str(u["uid"]), None))
         print("удалён", args.login)
         return
     us = load_users()
@@ -918,12 +1084,13 @@ def _cli():
         uid = max([10 ** 12] + [v["uid"] for v in us.values() if isinstance(v.get("uid"), int)]) + 1
     if args.owner:  # администраторов может быть несколько (вход в приложение + Telegram)
         op = os.path.join(HERE, "owner.txt")
-        ids = open(op).read().split() if os.path.exists(op) else []
-        if str(uid) not in ids:
-            open(op, "w").write("\n".join(ids + [str(uid)]))
+        with file_lock(op):
+            ids = read_text_retry(op).split() if os.path.exists(op) else []
+            if str(uid) not in ids:
+                atomic_write(op, "\n".join(ids + [str(uid)]))
     else:
-        bu[str(uid)] = {"name": args.name, "perms": {k: k in args.perms.split(",") for k in ("chat", "draw", "search", "kb")}}
-        json.dump(bu, open(bot_users, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        perms = {k: k in args.perms.split(",") for k in ("chat", "draw", "search", "kb")}
+        bot_users_edit(lambda bu: bu.__setitem__(str(uid), {"name": args.name, "perms": perms}))
     login, pw = issue_password(uid, args.name)
     print(f"Логин: {login}\nПароль: {pw}")
 

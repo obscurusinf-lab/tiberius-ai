@@ -1,6 +1,814 @@
 <!doctype html>
 <html lang="ru">
 <head>
+<script id="i18n-en" type="application/json">{
+"Hugging Face недоступен (и зеркало тоже): {0}": "Hugging Face is unreachable (and so is the mirror): {0}",
+"не скачалось: {0}": "download failed: {0}",
+"Ollama не запускается": "Ollama won't start",
+"{0} {1} {2}, ОЗУ {3} ГБ, видеокарта: {4}": "{0} {1} {2}, RAM {3} GB, GPU: {4}",
+"Видеокарта: не нашёл NVIDIA/Apple — модели пойдут на процессоре, рисование будет очень медленным": "GPU: no NVIDIA/Apple found — models will run on the CPU, drawing will be very slow",
+"ставится вручную инженером — в мастере только для обзора": "installed manually by an engineer — shown in the wizard for reference only",
+"нужна RTX 50xx": "needs an RTX 50xx",
+"нужно {0} ГБ оперативки, есть {1}": "needs {0} GB of RAM, have {1}",
+"  [+] {0} — ~{1} ГБ, {2}": "  [+] {0} — ~{1} GB, {2}",
+"  ⚠ МЕСТА НЕ ХВАТИТ — выбери другую папку (--dir) или убери модели (--skip)": "  ⚠ NOT ENOUGH SPACE — pick another folder (--dir) or drop some models (--skip)",
+"Токен выглядит не так. Его выдаёт @BotFather: строка вида 123456789:AAE…, без пробелов.": "That doesn't look like a token. @BotFather issues it: a string like 123456789:AAE…, no spaces.",
+"    проверил бы токен, задал бы имя и описание бота, выдал бы ссылку администратора": "    would check the token, set the bot's name and description, and issue the administrator link",
+"    {0} лежит битый — качаю заново": "    {0} is damaged — downloading again",
+"    скачал бы {0} → {1}": "    would download {0} → {1}",
+"не скачалось {0}: ": "failed to download {0}: ",
+"    уже установлен": "    already installed",
+"Ollama не установился — поставь вручную с ollama.com и запусти установщик ещё раз": "Ollama didn't install — install it manually from ollama.com and run the installer again",
+"    уже есть {0}": "    already have {0}",
+"    скачал бы модель Ollama {0}": "    would download the Ollama model {0}",
+"ollama pull {0} не удался: {1}": "ollama pull {0} failed: {1}",
+"    создаю окружение Python": "    creating a Python environment",
+"    код уже есть": "    the code is already there",
+"    создаю отдельное окружение Python": "    creating a separate Python environment",
+"    ставлю torch (~3 ГБ)…": "    installing torch (~3 GB)…",
+"    ставлю поверх папки с кодом — копировать нечего": "    installing over the code folder — nothing to copy",
+"в поддержку": "to support",
+"    входы уже есть — не трогаю (новый: python app.py adduser «Имя» в папке проекта)": "    logins already exist — leaving them alone (new one: python app.py adduser \"Name\" in the project folder)",
+"    создал бы вход «{0}» со всеми правами": "    would create the login \"{0}\" with all permissions",
+"приложение": "app",
+"    Не всё поднялось сразу — так бывает при первом запуске (ComfyUI долго готовится). Перезагрузите компьютер или запустите ярлык «Tiberius - {0}»; если не поможет — пришлите install.log и bot.log.": "    Not everything came up right away — that happens on first launch (ComfyUI takes a while to get ready). Restart the computer or run the \"Tiberius - {0}\" shortcut; if that doesn't help, send install.log and bot.log.",
+"Не хватает места: нужно ~{0} ГБ, свободно {1} ГБ": "Not enough space: need ~{0} GB, {1} GB free",
+"Языковые модели": "Language models",
+"Модели картинок → {0}": "Image models → {0}",
+"нет": "no",
+"Tiberius-отчёт-{0}.zip": "Tiberius-report-{0}.zip",
+"Установщик Tiberius": "Tiberius installer",
+"\nБеру сохранённый план {0}": "\nUsing the saved plan {0}",
+"\nДальше установщик всё сделает сам: поставит недостающие программы (Ollama, ComfyUI), скачает модели, создаст настройки, вход администратора и автозапуск.": "\nFrom here the installer does everything by itself: installs the missing programs (Ollama, ComfyUI), downloads the models, creates the settings, the administrator login and autostart.",
+"общая память: модели берут до ~70% оперативки": "shared memory: models take up to ~70% of RAM",
+"AMD пока не поддерживаем в установщике": "AMD isn't supported by the installer yet",
+", драйвер {0}, compute {1}": ", driver {0}, compute {1}",
+"Диск {0}: свободно {1} из {2} ГБ": "Disk {0}: {1} of {2} GB free",
+"  модели Ollama: ": "  Ollama models: ",
+" (это нормально, если там уже наш Ollama/ComfyUI)": " (that's fine if our Ollama/ComfyUI is already there)",
+"не для {0}": "not for {0}",
+"нужно ~{0} ГБ памяти (видео + оперативка), есть ~{1}": "needs ~{0} GB of memory (video + RAM), have ~{1}",
+"нужно {0} ГБ видеопамяти, есть {1}": "needs {0} GB of video memory, have {1}",
+"на этой видеокарте будет отвечать ": "on this GPU the answers will come from ",
+"некоммерческая лицензия (добавить: --all)": "non-commercial license (to add: --all)",
+"убрал вручную (--skip)": "removed manually (--skip)",
+"коммерческая ✓": "commercial ✓",
+"НЕКОММЕРЧЕСКАЯ ✗": "NON-COMMERCIAL ✗",
+"лицензию проверить ?": "check the license ?",
+". В коммерческом проекте — только с письменного согласия заказчика.": ". In a commercial project — only with the client's written consent.",
+"  ? Лицензию проверить перед сдачей: ": "  ? Check the license before delivery: ",
+"Не достучался до Telegram ({0}). Если Telegram здесь открывается только через VPN — укажите прокси в разделе «Для специалиста» или включите VPN на время установки.": "Couldn't reach Telegram ({0}). If Telegram only opens here through a VPN, set a proxy in the \"For specialists\" section or turn on a VPN for the installation.",
+". Проверьте, что скопирован целиком, или выпустите новый в @BotFather (/token).": ". Check that it was copied in full, or issue a new one in @BotFather (/token).",
+"    имя бота: ": "    bot name: ",
+"контрольная сумма не сошлась ({0})": "checksum mismatch ({0})",
+"    файл с {0} битый — удалил, пробую дальше": "    the file from {0} is damaged — deleted it, trying the next one",
+"    скачал {0} ({1} ГБ)": "    downloaded {0} ({1} GB)",
+"    реестр Ollama не отдал {0} ({1}) — качаю тот же файл с Hugging Face": "    the Ollama registry didn't serve {0} ({1}) — downloading the same file from Hugging Face",
+" и зависимости ComfyUI": " and ComfyUI dependencies",
+"зависимости ComfyUI не встали: ": "ComfyUI dependencies failed to install: ",
+"    Pillow, pypdf, fpdf2 (страницы PDF и выгрузка в PDF): ": "    Pillow, pypdf, fpdf2 (PDF pages and PDF export): ",
+"Администратор": "Administrator",
+"    смотритель supervisor.pyw": "    the supervisor.pyw keeper",
+"    systemd: {0} (+ loginctl enable-linger, чтобы жило без входа)": "    systemd: {0} (+ loginctl enable-linger so it runs without a login)",
+"    запустил бы Tiberius и проверил: приложение, Ollama, ответ модели, ComfyUI": "    would start Tiberius and check: the app, Ollama, a model answer, ComfyUI",
+"ComfyUI (картинки)": "ComfyUI (images)",
+"    стоит Comfy Desktop — использую его": "    Comfy Desktop is installed — using it",
+"ошибка.txt": "error.txt",
+"--from-probe — только для plan/probe/status или --dry-run: ставить надо на самой машине": "--from-probe — only for plan/probe/status or --dry-run: installing has to happen on the machine itself",
+"Файлы картинок по данным сервера: {0} ГБ": "Image files according to the server: {0} GB",
+"Отменил. План можно поправить (--only/--skip/--all) и запустить снова.": "Cancelled. You can adjust the plan (--only/--skip/--all) and run it again.",
+"\n✗ Остановился: {0}\nЗапусти ещё раз — уже скачанное повторно не качается. Журнал: {1}": "\n✗ Stopped: {0}\nRun it again — what's already downloaded won't be downloaded twice. Log: {1}",
+"Видеокарта: {0} — {1} ГБ{2}": "GPU: {0} — {1} GB{2}",
+"  ← сюда ставим": "  ← installing here",
+" (запущен)": " (running)",
+"Порты заняты: ": "Ports in use: ",
+"чуть медленнее": "slightly slower",
+"заметно медленнее": "noticeably slower",
+"Нет модели «{0}» в каталоге. Есть: {1}": "No model \"{0}\" in the catalog. Available: {1}",
+"не выбрана по умолчанию": "not selected by default",
+"  ⚠ В наборе некоммерческие модели: ": "  ⚠ The set includes non-commercial models: ",
+"    {0}: список файлов {1} не получил ({2})": "    {0}: didn't get the file list {1} ({2})",
+"Telegram не принял токен: ": "Telegram rejected the token: ",
+"не сменилось ({0}) — можно в @BotFather": "didn't change ({0}) — you can do it in @BotFather",
+"размер не сошёлся: {0} из {1}": "size mismatch: {0} of {1}",
+"\n    обрыв ({0}), повтор {1}/{2} через 10 с": "\n    connection dropped ({0}), retry {1}/{2} in 10 s",
+"    понадобятся {0} (sudo apt install {1})": "    you'll need {0} (sudo apt install {1})",
+", transformers и модели: ": ", transformers and models: ",
+"    окружение уже готово: ": "    the environment is already set up: ",
+" ({0} ГБ)": " ({0} GB)",
+"    поставил бы torch ": "    would install torch ",
+"torch не встал: ": "torch failed to install: ",
+"ок": "ok",
+" + ярлык в «Автозагрузке»": " + a shortcut in Startup",
+" (автозапуск выключен — запуск из менеджера)": " (autostart is off — launch from the manager)",
+"точный поиск и распознавание речи": "precise search and speech recognition",
+"    ставится вручную: ": "    installed manually: ",
+"{0} {1} ГБ": "{0} {1} GB",
+" — поправь catalog.json или убери модель (--skip)": " — fix catalog.json or drop the model (--skip)",
+"командная строка: ": "command line: ",
+"Отчёт для поддержки: {0} — пришли этот файл, по нему видно, где споткнулось.": "Support report: {0} — send this file, it shows where things went wrong.",
+"не для Windows": "not for Windows",
+"не для Linux": "not for Linux",
+"не для Mac": "not for Mac",
+"неизвестная ошибка": "unknown error",
+"    не вышло с {0} — пробую запасной адрес {1}": "    didn't work with {0} — trying the backup address {1}",
+"    {0} уже был докачан": "    {0} was already fully downloaded",
+"{0} ответил {1}": "{0} replied {1}",
+"для Ollama нужны {0}: sudo apt install {1} (или dnf/pacman) и запусти ещё раз": "Ollama needs {0}: sudo apt install {1} (or dnf/pacman) and run it again",
+"не создалось окружение: ": "couldn't create the environment: ",
+"transformers не встал: ": "transformers failed to install: ",
+"    ⚠ systemd недоступен — автозапуска нет. Запуск вручную: ": "    ⚠ systemd is unavailable — no autostart. Start manually: ",
+"модель {0} отвечает": "model {0} responds",
+"модель {0} ({1})": "model {0} ({1})",
+" (видеокарта не видна — будет медленно)": " (GPU not visible — it will be slow)",
+"Разрешение на самостоятельную установку: ": "Permission to install on its own: ",
+"  ⚠ Не нашёл на сервере: ": "  ⚠ Not found on the server: ",
+"подтверждено вручную": "confirmed manually",
+"основная модель уже не слабее": "the main model is already as strong",
+"без видеокарты": "no GPU",
+"для Mac (MPS)": "for Mac (MPS)",
+"\r    {0}: {1} / {2} ГБ, {3} МБ/с   ": "\r    {0}: {1} / {2} GB, {3} MB/s   ",
+"Порт должен быть числом от 1024 до 65535 (раздел «Для специалиста»).": "The port must be a number from 1024 to 65535 (the \"For specialists\" section).",
+"Не выбрано ни одной модели — вернитесь на шаг «Модели».": "No models selected — go back to the \"Models\" step.",
+"В наборе неизвестная модель — вернитесь на шаг «Модели» и выберите заново.": "The set contains an unknown model — go back to the \"Models\" step and choose again.",
+"Обновление Tiberius": "Tiberius update",
+"Обновление моделей": "Model update",
+"Порт — это число, например 8095 (раздел «Для специалиста»).": "The port is a number, e.g. 8095 (the \"For specialists\" section).",
+"В папку «{0}» нельзя записать ({1}). Выберите другую — например, на другом диске или в своей папке пользователя.": "Can't write to the folder \"{0}\" ({1}). Choose another one — e.g. on another drive or in your user folder.",
+"Включён Telegram, но нет токена бота. Вставьте токен от @BotFather или выключите Telegram.": "Telegram is on, but there's no bot token. Paste the token from @BotFather or turn Telegram off.",
+"Нет разрешения на установку.": "No permission to install.",
+"Нет такой установки Tiberius на этом компьютере.": "There's no such Tiberius installation on this computer.",
+"Ничего не выбрано.": "Nothing selected.",
+"нечего отправлять": "nothing to send",
+"Установка уже идёт.": "Installation is already running.",
+"Не получилось начать: {0}": "Couldn't start: {0}",
+"Уже идёт другая операция — дождитесь её.": "Another operation is already running — wait for it to finish.",
+"Окно закрыто — выхожу.": "The window is closed — exiting.",
+"\n\nОтчёт для поддержки сохранён: {0} — пришлите этот файл.": "\n\nSupport report saved: {0} — please send this file.",
+"чужой адрес": "foreign address",
+"запрос не из окна Tiberius": "the request didn't come from the Tiberius window",
+"Установка: ": "Installation: ",
+"Установка остановилась с ошибкой:\n": "Installation stopped with an error:\n",
+"нет связи с сервером обновлений ({0}). Проверьте интернет/VPN и нажмите ещё раз.": "no connection to the update server ({0}). Check the internet/VPN and press again.",
+"Смотритель не запустился — загляните в supervisor.log в папке Tiberius.": "The keeper didn't start — look at supervisor.log in the Tiberius folder.",
+"на Mac — откройте адрес в Safari и «Файл → Добавить в Dock»": "on a Mac — open the address in Safari and \"File → Add to Dock\"",
+"подпись выпуска не сходится — это не выпуск Tiberius или он повреждён": "the release signature doesn't match — this isn't a Tiberius release or it's damaged",
+"проверка обновлений выключена — включите её на экране «Сервер»": "update checks are off — turn them on on the \"Server\" screen",
+"{0}: файл не совпал с подписанным выпуском": "{0}: the file didn't match the signed release",
+"    скачиваю {0}": "    downloading {0}",
+"    код обновлён до {0}: {1} файлов (копия прежнего — backup/before_update)": "    code updated to {0}: {1} files (a copy of the previous one — backup/before_update)",
+"    менеджер обновлён ({0} файлов) — закройте и откройте его снова": "    manager updated ({0} files) — close it and open it again",
+"В папке {0} нет Tiberius (bot.py и app.py).": "There's no Tiberius in the folder {0} (bot.py and app.py).",
+"Не нашёл, каким Python запускать Tiberius: нет {0} и пути в start.bat. Впишите в project.json строку \"python\": \"C:\\\\Путь\\\\python.exe\".": "Couldn't find which Python runs Tiberius: no {0} and no path in start.bat. Add a line \"python\": \"C:\\\\Path\\\\python.exe\" to project.json.",
+"В папке нет supervisor.pyw — сначала обновите Tiberius (Обзор → Обновить).": "There's no supervisor.pyw in the folder — update Tiberius first (Overview → Update).",
+"На Linux и Mac автозапуск настраивает установка (systemd / launchd).": "On Linux and Mac, autostart is set up by the installer (systemd / launchd).",
+"по этому адресу не сервер Tiberius": "this address isn't a Tiberius server",
+"Адрес сервера — как его напечатала установка на сервере: https://…": "The server address — as the installer printed it on the server: https://…",
+"Нужен ключ — его напечатала установка на сервере.": "A key is needed — the installer printed it on the server.",
+"Такого гостя уже нет.": "That guest no longer exists.",
+"Нужно имя.": "A name is required.",
+"Нет логина.": "No login.",
+"Телефону некуда идти: включите «В сети студии» или «Из интернета» ниже на этой странице.": "The phone has nowhere to go: turn on \"On the studio network\" or \"From the internet\" below on this page.",
+"Этот запрос уже решён или устарел.": "This request has already been handled or has expired.",
+"Адрес вида http://192.168.1.20:8095/ или https://сервер/путь/": "An address like http://192.168.1.20:8095/ or https://server/path/",
+"По адресу {0} Tiberius не ответил. Проверьте, что компьютер с Tiberius включён, и что брандмауэр Windows на нём пускает приложение в частную сеть.": "Tiberius didn't respond at {0}. Check that the computer with Tiberius is on and that Windows Firewall on it lets the app into the private network.",
+"каталог моделей не совпал с подписанным выпуском": "the model catalog didn't match the signed release",
+". Удалите вручную: Win+R → shell:startup.": ". Remove it manually: Win+R → shell:startup.",
+"Сервер не отвечает ({0}). Проверьте адрес и что установка на сервере закончилась словом «Готово».": "The server isn't responding ({0}). Check the address and that the installation on the server finished with the word \"Done\".",
+"Не получилось прочитать входы приложения: ": "Couldn't read the app logins: ",
+"Не получилось: ": "Didn't work: ",
+"из интернета": "from the internet",
+"в сети студии": "on the studio network",
+"Не нашёл Edge или Chrome — поставьте любой из них.": "Couldn't find Edge or Chrome — install either of them.",
+"рабочий стол": "desktop",
+"меню «Пуск»": "Start menu",
+"{0} не компилируется — не ставлю: {1}": "{0} doesn't compile — not installing: {1}",
+"Ярлык не создался: ": "The shortcut wasn't created: ",
+"Не смог убрать из автозагрузки: ": "Couldn't remove it from Startup: ",
+"Ключ не подходит.": "The key doesn't fit.",
+"Сервер ответил {0} — это точно сервер Tiberius?": "The server replied {0} — is this really a Tiberius server?",
+"автозагрузка": "Startup",
+"сервер ответил {0}": "the server replied {0}",
+"не скачана — можно докачать": "not downloaded — can be downloaded",
+"не проверить: {0}": "can't check: {0}",
+"файлы не все на месте — можно докачать": "not all files are in place — can be downloaded",
+"Смотрю, что за машина…": "Looking at the machine…",
+"Машина": "Machine",
+"Модели": "Models",
+"Проект": "Project",
+"Установка": "Installation",
+"Чат": "Chat",
+"Сервер": "Server",
+"Нейросети": "AI models",
+"Доступ": "Access",
+"Состояние": "Status",
+"Запускаю…": "Starting…",
+"установка": "installation",
+"Ещё…": "More…",
+"Назад": "Back",
+"ГБ": "GB",
+"Слабая для ИИ": "Weak for AI",
+"Видеокарты для ИИ нет — всё пойдёт на процессоре: помощник будет отвечать медленно, картинки почти недоступны.": "No GPU for AI — everything will run on the CPU: the assistant will answer slowly, pictures are practically out of reach.",
+"Начальный уровень": "Entry level",
+"Простой помощник для текстов и вопросов. Картинки — медленно.": "A simple assistant for texts and questions. Pictures — slow.",
+"Хорошая машина для работы": "A good work machine",
+"Умный помощник с быстрыми ответами, картинки и правка фото за секунды. Самые крупные модели и видео — медленно или не потянет.": "A smart assistant with fast answers, pictures and photo edits in seconds. The largest models and video — slow or out of reach.",
+"Сильная машина": "A strong machine",
+"Модели уровнем выше, быстрые картинки, короткие ролики.": "Higher-tier models, fast pictures, short clips.",
+"Рабочая станция": "Workstation",
+"Потянет почти всё из каталога, включая видео и крупные модели.": "Can handle almost everything in the catalog, including video and large models.",
+"{1} свободно из {2}": "{1} free of {2}",
+"откуда качаются модели картинок, видео и голоса": "where image, video and voice models are downloaded from",
+"откуда качаются языковые модели (помощник)": "where language models (the assistant) are downloaded from",
+"откуда ставится программа для картинок": "where the image program is installed from",
+"компоненты, через которые модели работают на видеокарте": "components that let models run on the GPU",
+"Мастер посмотрел, что это за компьютер и что на нём уже есть. Пока ничего не установлено и не изменено.": "The wizard looked at what this computer is and what's already on it. Nothing has been installed or changed yet.",
+"Видеокарта": "GPU",
+"Оперативная память": "RAM",
+"Выручает, когда модель не влезает в видеопамять: часть уходит сюда — работает, но медленнее.": "Helps when a model doesn't fit into video memory: part of it goes here — it works, but slower.",
+"Процессор и система": "CPU and system",
+"{7} {8} · {9} потоков": "{7} {8} · {9} threads",
+"Для ИИ важен меньше всего — главное видеокарта.": "Matters least for AI — the GPU is what counts.",
+"Диски": "Disks",
+"Модели большие: от нескольких до сотен гигабайт. Ставить лучше на диск, где больше места.": "Models are big: from a few to hundreds of gigabytes. Better to install on the disk with the most space.",
+"Что уже стоит": "Already installed",
+"Интернет": "Internet",
+"Дальше — модели": "Next — models",
+"Для дома и семьи": "For home and family",
+"Я энтузиаст": "I'm an enthusiast",
+"Неизвестный режим «{0}». Есть: {1}": "Unknown mode “{0}”. Available: {1}",
+"кто пользуется: family (дом и семья) или enthusiast. Не указан — режим не пишется, ведёт себя как enthusiast; на повторной установке прежний режим не меняется": "who uses it: family (home and family) or enthusiast. If omitted, no mode is written and it behaves like enthusiast; a reinstall keeps the previous mode",
+"Непонятно, для кого ставится Tiberius — вернитесь на первый экран и выберите режим заново.": "It's not clear who Tiberius is being installed for — go back to the first screen and choose a mode again.",
+"Несколько человек, память о доме и близких, всё просто. Настройки и подбор под видеокарту Tiberius берёт на себя.": "Several people, memory about the home and loved ones, everything simple. Tiberius takes care of settings and GPU tuning.",
+"Все модели и ключи под рукой, «Приборы» со скоростью ответов, API для своих навыков. Разработчики — сюда же.": "All models and flags at hand, the “Gauges” screen with response speed, an API for your own skills. Developers belong here too.",
+"— можно пропустить": "— can be skipped",
+"Пропустить Telegram": "Skip Telegram",
+"Продолжить без Telegram?": "Continue without Telegram?",
+"Токена бота пока нет, поэтому Telegram не включится. Его можно добавить позже.": "There's no bot token yet, so Telegram won't be turned on. You can add it later.",
+"Продолжить без Telegram": "Continue without Telegram",
+"Ввести токен": "Enter the token",
+"Как будете пользоваться?": "How will you use it?",
+"От ответа зависит, что покажет мастер. Сам Tiberius один и тот же — режим можно сменить позже.": "The answer decides what the wizard shows. Tiberius itself is the same — you can change the mode later.",
+"Разговор": "Chat",
+"основная модель: отвечает в чате, разбирает документы и скриншоты": "the main model: answers in the chat, analyzes documents and screenshots",
+"Подумать глубже": "Think deeper",
+"второе мнение и разбор ошибок — медленнее, но умнее": "a second opinion and error analysis — slower, but smarter",
+"Поиск по документам": "Document search",
+"база знаний проекта — нужна одна": "the project knowledge base — you need one",
+"Точный поиск и речь": "Precise search and speech",
+"перепроверка найденного в документах и распознавание голосовых на видеокарте": "double-checking what was found in documents and recognizing voice messages on the GPU",
+"Картинки": "Pictures",
+"раскадровки, референсы, плакаты": "storyboards, references, posters",
+"Правка фото": "Photo editing",
+"убрать, добавить, заменить словами": "remove, add, replace with words",
+"Видео": "Video",
+"оживить кадр, ролик по описанию": "animate a frame, a clip from a description",
+"Увеличение": "Upscaling",
+"картинку — в печатное разрешение": "a picture — to print resolution",
+"Голос": "Voice",
+"распознавание речи и озвучка": "speech recognition and voiceover",
+"Музыка": "Music",
+"временная музыка, песни по описанию": "temp music, songs from a description",
+"модель предмета по картинке": "an object model from a picture",
+"коммерческая": "commercial",
+"некоммерческая": "non-commercial",
+"лицензию проверить": "check the license",
+"работает сразу": "works right away",
+"Tiberius сам пользуется этой моделью: просто пишешь в Tiberius — в приложении или Telegram": "Tiberius uses this model itself: you just write to Tiberius — in the app or Telegram",
+"через отдельный редактор": "via a separate editor",
+"работает в ComfyUI — редакторе для продвинутых, не в разговоре с Tiberius": "works in ComfyUI — an editor for advanced users, not in a conversation with Tiberius",
+"ставит специалист": "installed by a specialist",
+"мастер её не ставит — нужна ручная настройка": "the wizard doesn't install it — manual setup needed",
+"некоммерческая — выключи «только коммерческие»": "non-commercial — turn off \"commercial only\"",
+"★ советуем": "★ recommended",
+"✓ уже стоит": "✓ already installed",
+"вручную": "manual",
+"не потянет": "too heavy",
+"отдельный редактор": "separate editor",
+"качество: {10} из 5": "quality: {10} of 5",
+"{12} на этой машине": "{12} on this machine",
+"подробнее": "more",
+"Подробнее о {18}": "More about {18}",
+"Отвечать на вопросы, писать тексты, разбирать документы и скриншоты": "Answer questions, write texts, analyze documents and screenshots",
+"Думать глубже над сложными вопросами — второе мнение": "Think deeper about hard questions — a second opinion",
+"Искать нужное в ваших документах": "Find what you need in your documents",
+"Рисовать картинки по описанию": "Draw pictures from a description",
+"Перерисовывать фото в другом стиле": "Redraw photos in another style",
+"Править фото словами: убрать, добавить, заменить": "Edit photos with words: remove, add, replace",
+"Делать короткие ролики": "Make short clips",
+"Увеличивать картинки для печати": "Upscale pictures for print",
+"Понимать голосовые и отвечать голосом": "Understand voice messages and answer by voice",
+"Сочинять музыку": "Compose music",
+"Делать 3D-модели по картинке": "Make 3D models from a picture",
+"разговор": "chat",
+"второе мнение": "second opinion",
+"поиск по документам": "document search",
+"картинки": "pictures",
+"перерисовка фото": "photo restyling",
+"правка фото": "photo editing",
+"видео": "video",
+"увеличение": "upscaling",
+"голос": "voice",
+"музыка": "music",
+"Минимум": "Minimum",
+"только разговор и поиск по документам — быстро ставится, мало места": "chat and document search only — quick to install, little space",
+"Рекомендуем": "Recommended",
+"лучшее под эту машину:": "the best for this machine:",
+"Всё, что потянет": "Everything it can handle",
+"плюс": "plus",
+"и запасные модели": "and backup models",
+"плюс запасные модели — попробовать разные": "plus backup models — to try different ones",
+"Что поставить": "What to install",
+"Мы подобрали набор под эту машину — можно взять как есть. Хотите выбрать сами — внизу есть полный список.": "We picked a set for this machine — you can take it as is. Want to choose yourself? The full list is below.",
+"Tiberius сможет": "Tiberius will be able to",
+"Модели: {2}": "Models: {2}",
+"Посмотреть все {3} моделей и выбрать самому →": "See all {3} models and choose yourself →",
+"качество": "quality",
+"скорость здесь": "speed here",
+"размер": "size",
+"Все модели": "All models",
+"Сравнивайте по точкам:": "Compare by the dots:",
+"— насколько модель умная,": "— how smart the model is,",
+"скорость": "speed",
+"— как быстро она будет работать именно на этом компьютере. Нажмите на строку, чтобы выбрать; ▸ — подробности.": "— how fast it will run on this particular computer. Tap a row to select it; ▸ — details.",
+"← К готовым наборам": "← Back to ready-made sets",
+"Только коммерческие лицензии": "Commercial licenses only",
+"если проект будут продавать или показывать": "if the project will be sold or shown",
+"нужно вместе с программами{1}": "needed together with the programs{1}",
+"Дальше — проект": "Next — project",
+"Сверяю…": "Checking…",
+"ошибка:": "error:",
+"Имя помощника": "Assistant's name",
+"Так ИИ будет представляться: «Привет, я Tiberius». Можно назвать как угодно — например, по названию проекта.": "This is how the AI will introduce itself: \"Hi, I'm Tiberius\". You can call it anything — for example, after the project.",
+"Ваше имя": "Your name",
+"Вы получите главный вход: добавлять людей, менять настройки, обновлять. Логин и пароль покажем в конце.": "You'll get the main login: add people, change settings, update. We'll show the login and password at the end.",
+"Например, Пётр": "For example, Sam",
+"Кому писать, если сломается": "Who to contact if it breaks",
+"Телефон или Telegram того, кто настраивал. Помощник сам подскажет этот контакт, если не справится. Можно не заполнять.": "The phone or Telegram of whoever set it up. The assistant will suggest this contact itself if it can't cope. Optional.",
+"Например, Пётр, @telegram": "For example, Sam, @telegram",
+"Короткое имя проекта": "Short project name",
+"Латиницей, для папок и ярлыков. Обычно не трогать.": "In Latin letters, for folders and shortcuts. Usually leave as is.",
+"Порт приложения": "App port",
+"Номер, по которому коллеги в той же сети откроют помощника в браузере: http://адрес-компьютера:порт. Менять, только если этот номер чем-то занят.": "The number colleagues on the same network use to open the assistant in a browser: http://computer-address:port. Change it only if this number is taken.",
+"Прокси для Telegram": "Proxy for Telegram",
+"Если Telegram на этом компьютере открывается только через VPN — адрес прокси вида http://127.0.0.1:10809. Обычно пусто.": "If Telegram only opens on this computer through a VPN — a proxy address like http://127.0.0.1:10809. Usually empty.",
+"Запасной адрес для скачивания": "Backup download address",
+"Если сайт Hugging Face, откуда качаются модели, заблокирован или очень медленный, — сюда адрес зеркала. Обычно пусто.": "If the Hugging Face site, where models are downloaded from, is blocked or very slow — put a mirror address here. Usually empty.",
+"Три вопроса — и можно ставить. Остальных людей добавите после установки.": "Three questions — and you can install. You'll add other people after installation.",
+"Куда сохранить": "Where to save",
+"Выбрать…": "Choose…",
+"Здесь будут программы и модели.": "Programs and models will be here.",
+"Telegram-бот": "Telegram bot",
+"— по желанию": "— optional",
+"Чтобы писать помощнику с телефона из Telegram, а не только в приложении.": "To message the assistant from your phone in Telegram, not just in the app.",
+"Как получить токен: в Telegram откройте": "How to get a token: in Telegram open",
+"→ придумайте имя и адрес бота (адрес заканчивается на": "→ come up with a name and an address for the bot (the address ends with",
+") → BotFather пришлёт токен вида": ") → BotFather will send a token like",
+"— скопируйте его сюда.": "— copy it here.",
+"Переписка в Telegram проходит через серверы Telegram. Для материалов под NDA — приложение Tiberius: оно работает только внутри вашей сети.": "Telegram conversations go through Telegram's servers. For NDA material — the Tiberius app: it works only inside your network.",
+"Токен бота": "Bot token",
+"Проверить": "Check",
+"Имя бота в Telegram": "Bot name in Telegram",
+"Как бот подписан в списке чатов. Пусто — как имя помощника.": "How the bot is labeled in the chat list. Empty — same as the assistant's name.",
+"Проверять обновления у автора": "Check for updates from the author",
+"Раз в 6 часов программа обращается к серверу автора{10} и проверяет, вышла ли новая версия. Сервер видит IP-адрес этого компьютера и номер версии. Обновление ставится только по кнопке администратора, перед этим видно, что изменилось; подпись выпуска проверяется. Документы, переписка и файлы не передаются. Выключить можно в любой момент.": "Every 6 hours the program contacts the author's server{10} and checks whether a new version is out. The server sees this computer's IP address and the version number. Updates install only when the administrator presses the button, and you see what changed first; the release signature is verified. Documents, conversations and files are not sent. You can turn it off any time.",
+"Отправлять автору отчёт о состоянии": "Send the author a health report",
+"Раз в 6 часов: версия, видеокарта и память, свободное место, список моделей, итог самопроверки (только ✅/❌), число ошибок, сколько файлов в базе и людей, имя помощника. Документы, вопросы и ответы — никогда. Помогает автору находить поломки.": "Every 6 hours: version, GPU and memory, free space, the list of models, the self-check result (only ✅/❌), the number of errors, how many files are in the base and how many people, the assistant's name. Documents, questions and answers — never. Helps the author find breakages.",
+"Для специалиста": "For specialists",
+"Пробный прогон": "Dry run",
+"Показать все шаги, ничего не скачивая и не меняя.": "Show all steps without downloading or changing anything.",
+"Нужно около {0}, на диске {1} свободно {2}": "Needs about {0}, disk {1} has {2} free",
+"не хватит, выберите другой диск": "not enough, choose another disk",
+"Проверяю…": "Checking…",
+"✓ Бот найден: @{0}{1}": "✓ Bot found: @{0}{1}",
+"{0} моделей · {1}": "{0} models · {1}",
+"Установить Ollama": "Install Ollama",
+"программа для языковых моделей, с ollama.com": "the program for language models, from ollama.com",
+"— тихая установка, без окон": "— silent install, no windows",
+"Установить ComfyUI": "Install ComfyUI",
+"программа для картинок и видео, с github.com, + PyTorch (~3 ГБ) с download.pytorch.org — в своё окружение Python, систему не трогает": "the program for pictures and video, from github.com, + PyTorch (~3 GB) from download.pytorch.org — into its own Python environment, the system isn't touched",
+"Скачать {0} языков{1}": "Download {0} language{1}",
+"Скачать {0} моделей картинок/видео": "Download {0} image/video models",
+"с huggingface.co": "from huggingface.co",
+"(через зеркало)": "(via a mirror)",
+"— докачка при обрыве": "— resumes if interrupted",
+"Создать папку и настройки": "Create the folder and settings",
+"{0}: код, .env, журнал install.log": "{0}: code, .env, the install.log log",
+"Настроить Telegram-бота": "Set up the Telegram bot",
+"проверить токен, задать имя «": "check the token, set the name \"",
+"» и описание, выдать ссылку администратора": "\" and description, issue the administrator link",
+"Создать ваш главный вход": "Create your main login",
+"для «{0}» — логин и пароль покажу в конце": "for \"{0}\" — I'll show the login and password at the end",
+"Включить автозапуск": "Turn on autostart",
+"ярлык в «Автозагрузке» и на рабочем столе": "a shortcut in Startup and on the desktop",
+"службы launchd": "launchd services",
+"службы systemd пользователя": "systemd user services",
+"Запустить и проверить": "Start and check",
+"сразу включить Tiberius и убедиться, что модель отвечает": "start Tiberius right away and make sure the model answers",
+", а ComfyUI поднялся": ", and ComfyUI came up",
+"Разрешение": "Permission",
+"Дальше установщик всё сделает сам, без вопросов на каждом шаге. Вот что именно — проверь и разреши.": "From here the installer does everything by itself, without asking at every step. Here's exactly what — check and allow.",
+"Скачается около": "It will download about",
+". Что установщик": ". What the installer",
+"не делает": "doesn't do",
+": не трогает драйверы, антивирус и настройки безопасности, не ставит ничего вне выбранной папки, кроме Ollama и ярлыков. Когда Tiberius впервые откроется для локальной сети, Windows может сама спросить разрешение для брандмауэра — ответить «Разрешить» для частной сети.": ": it doesn't touch drivers, antivirus or security settings, and doesn't install anything outside the chosen folder except Ollama and shortcuts. When Tiberius opens to the local network for the first time, Windows may ask for a firewall permission — answer \"Allow\" for private networks.",
+"Автозапуск при включении компьютера": "Autostart when the computer turns on",
+"без него Tiberius надо будет запускать ярлыком": "without it you'll have to start Tiberius with a shortcut",
+"Разрешаю установщику самостоятельно выполнить всё перечисленное": "I allow the installer to carry out everything listed on its own",
+"разрешение и список действий сохранятся в project.json и install.log": "the permission and the list of actions will be saved in project.json and install.log",
+"{0} действий · {1}": "{0} actions · {1}",
+"Разрешить и установить": "Allow and install",
+"Можно свернуть окно — установка идёт сама. Если оборвётся связь, запусти ещё раз: скачанное не пропадёт.": "You can minimize the window — the installation runs by itself. If the connection drops, run it again: nothing downloaded will be lost.",
+"Идёт установка…": "Installing…",
+"Скачиваю": "Downloading",
+"{2} из {3}{4}": "{2} of {3}{4}",
+"Остановился:": "Stopped:",
+"Исправь и запусти снова — уже скачанное повторно не качается. Журнал — install.log в папке установки.": "Fix it and run again — what's already downloaded won't be downloaded twice. The log is install.log in the installation folder.",
+"Сообщить об ошибке": "Report a bug",
+"Откроется форма на GitHub, уже заполненная: что случилось, версия, система и последние строки журнала. Пароли, токены, имя пользователя и названия ваших файлов из текста убраны. Перед отправкой вы увидите весь текст и сможете его поправить; без вашей кнопки ничего не уйдёт. Нужен аккаунт GitHub{0}.": "A GitHub form will open, already filled in: what happened, the version, the system and the last lines of the log. Passwords, tokens, the user name and your file names are removed from the text. Before sending you'll see the whole text and can edit it; nothing goes out without your click. A GitHub account is needed{0}.",
+"Открыть форму": "Open the form",
+"Форма открыта в браузере": "The form is open in the browser",
+"Установка не завершена": "Installation not finished",
+"Назад к проекту": "Back to the project",
+"Пробный прогон завершён": "Dry run finished",
+"Готово": "Done",
+"Все шаги пройдены, ничего не скачано и не изменено. Выключи «Пробный прогон» на шаге «Проект», чтобы поставить по-настоящему.": "All steps passed, nothing was downloaded or changed. Turn off \"Dry run\" on the \"Project\" step to install for real.",
+"Tiberius установлен и уже работает": "Tiberius is installed and already running",
+"— и будет запускаться сам при включении компьютера.": "— and will start by itself when the computer turns on.",
+"Вход администратора": "Administrator login",
+"Пароль показывается один раз — сохрани его.": "The password is shown only once — save it.",
+"Адрес": "Address",
+"Копировать": "Copy",
+"Логин": "Login",
+"Пароль": "Password",
+"Откройте эту ссылку первым — на своём телефоне. Бот запомнит вас как администратора; остальных пускайте кнопкой «Доступ».": "Open this link first — on your phone. The bot will remember you as the administrator; let others in with the \"Access\" button.",
+"Ссылка": "Link",
+"Скопировано": "Copied",
+"{0} завершён{1}": "{0} finished{1}",
+"Вход с телефона": "Phone login",
+"{0} · наведите камеру телефона на код": "{0} · point your phone's camera at the code",
+"Готовлю код…": "Preparing the code…",
+"Закрыть": "Close",
+"Код истёк.": "The code has expired.",
+"Новый код": "New code",
+"Код одноразовый, действует ещё {0}:{1}": "One-time code, valid for another {0}:{1}",
+"✓ актуальна": "✓ up to date",
+"есть обновление": "update available",
+"не скачана": "not downloaded",
+"не проверить": "can't check",
+"Смотрю, что стоит на этом компьютере…": "Looking at what's installed on this computer…",
+"Что делаем с этим компьютером?": "What are we doing with this computer?",
+"Поставить Tiberius сюда": "Install Tiberius here",
+"Этот компьютер станет сервером: на нём будут работать модели. Нужна видеокарта NVIDIA (лучше от 12 ГБ) и место на диске.": "This computer will become the server: the models will run on it. You need an NVIDIA GPU (preferably 12 GB or more) and disk space.",
+"Подключиться к Tiberius": "Connect to Tiberius",
+"Tiberius уже стоит на другом компьютере в вашей сети. Здесь появится ярлык — окно Tiberius, ничего тяжёлого не ставится.": "Tiberius is already installed on another computer on your network. A shortcut will appear here — a Tiberius window; nothing heavy gets installed.",
+"У меня он уже стоит": "I already have it",
+"Tiberius поставлен на этот компьютер вручную, не этим установщиком. Найду его папку и подключу сюда — ничего не скачаю и не перенастрою.": "Tiberius was installed on this computer manually, not by this installer. I'll find its folder and connect it here — nothing will be downloaded or reconfigured.",
+"Чат в отдельном окне": "Chat in a separate window",
+"Версия": "Version",
+"Проверяю обновления…": "Checking for updates…",
+"Чат в своём окне, отдельно от этого": "Chat in its own window, separate from this one",
+"Tiberius ещё запускается — подождите полминуты.": "Tiberius is still starting — wait half a minute.",
+"Tiberius не запущен — нажмите «Запустить» в карточке «Состояние».": "Tiberius isn't running — press \"Start\" in the \"Status\" card.",
+"Проверка обновлений выключена — к серверу автора программа не обращается.": "Update checks are off — the program doesn't contact the author's server.",
+"Включить проверку…": "Turn on checks…",
+"Раз в 6 часов программа будет обращаться к серверу автора{0} и проверять, вышла ли новая версия. Сервер видит IP-адрес этого компьютера и номер версии. Обновление ставится только по вашей кнопке, подпись выпуска проверяется, копия текущей версии сохраняется. Документы и переписка не передаются.": "Every 6 hours the program will contact the author's server{0} and check whether a new version is out. The server sees this computer's IP address and the version number. Updates install only when you press the button, the release signature is verified, and a copy of the current version is kept. Documents and conversations are not sent.",
+"Включить": "Turn on",
+"Отмена": "Cancel",
+"Выключить проверку обновлений": "Turn off update checks",
+"Последняя версия (проверено в {0}).": "Latest version (checked at {0}).",
+"Проверить ещё раз": "Check again",
+"Есть {0}{1}": "{0}{1} is available",
+"от {2}{3}": "from {2}{3}",
+"Код этой версии открыт:": "This version's code is open:",
+"посмотреть на GitHub": "see it on GitHub",
+"Обновить": "Update",
+"Скачается только изменённое, подпись выпуска проверяется. Перед заменой — копия текущего, Tiberius перезапустится сам.": "Only what changed will be downloaded, and the release signature is verified. Before replacing — a copy of the current one; Tiberius will restart by itself.",
+"Не достучался до сервера обновлений:": "Couldn't reach the update server:",
+"Работает": "Running",
+"Запускается…": "Starting…",
+"Тишина — видеокарта свободна": "Quiet mode — the GPU is free",
+"Остановлен": "Stopped",
+"Запущен окнами start.bat / tunnel.bat. Tiberius может закрыть их и держать бота сам, без окон.": "Started by the start.bat / tunnel.bat windows. Tiberius can close them and run the bot itself, without windows.",
+"Взять под управление": "Take over",
+"Перезапустить": "Restart",
+"Остановить": "Stop",
+"Выйти из тишины": "Leave quiet mode",
+"Запустить": "Start",
+"Режим тишины": "Quiet mode",
+"Выключить Tiberius, Ollama и ComfyUI — видеокарта свободна для игр и монтажа": "Turn off Tiberius, Ollama and ComfyUI — the GPU is free for games and editing",
+"Бот, Ollama и ComfyUI выключены. Чат и Telegram не отвечают, пока не выйдете из тишины.": "The bot, Ollama and ComfyUI are off. The chat and Telegram won't answer until you leave quiet mode.",
+"Запускать при включении компьютера": "Start when the computer turns on",
+"Журнал бота": "Bot log",
+"Закрыть окна start.bat / tunnel.bat и запускать Tiberius отсюда, без окон?": "Close the start.bat / tunnel.bat windows and run Tiberius from here, without windows?",
+"Режим тишины: выключить Tiberius, Ollama и ComfyUI? Видеокарта освободится для игр и монтажа, чат и Telegram отвечать не будут.": "Quiet mode: turn off Tiberius, Ollama and ComfyUI? The GPU will be freed for games and editing; the chat and Telegram won't answer.",
+"Убрал из автозагрузки:": "Removed from Startup:",
+"ничего": "nothing",
+"Убрал из автозагрузки старый запуск:": "Removed the old launcher from Startup:",
+"Сверяю модели с реестрами и свежим каталогом…": "Checking the models against the registries and the latest catalog…",
+"рекомендуем": "recommended",
+"{2} · лучше, чем {3}{4}": "{2} · better than {3}{4}",
+"Новые версии моделей ставятся по кнопке. Старая версия работает, пока новая не скачается целиком.{0}": "New model versions install at the press of a button. The old version keeps working until the new one is fully downloaded.{0}",
+"Ещё модели": "More models",
+"Видео, музыка, 3D, другие языковые — тем же мастером, что и при установке. Уже скачанное не тронется.": "Video, music, 3D, other language models — with the same wizard as during installation. Nothing already downloaded will be touched.",
+"Добавить модели…": "Add models…",
+"Обновить выбранное": "Update selected",
+"Поиск в интернете": "Web search",
+"База знаний": "Knowledge base",
+"Кто пользуется Tiberius и откуда: логины, сеть студии, интернет, Telegram.": "Who uses Tiberius and from where: logins, studio network, internet, Telegram.",
+"Люди": "People",
+"Загружаю…": "Loading…",
+"В сети студии": "On the studio network",
+"Из интернета": "From the internet",
+"только что": "just now",
+"мин назад": "min ago",
+"ч назад": "h ago",
+"Стучатся": "Knocking",
+"«Пустить» открывает разговор; картинки, поиск и базу знаний можно включить потом в Telegram → «Доступ».": "\"Let in\" opens chat; pictures, search and the knowledge base can be turned on later in Telegram → \"Access\".",
+"Новый человек": "New person",
+"Что можно": "What they can do",
+"Администратор — все права и настройки": "Administrator — all permissions and settings",
+"Создать вход": "Create login",
+"Имя, например «Женя, скрипт»": "Name, e.g. \"Jamie, script\"",
+"Убрать «{0}»? Человек больше не сможет пользоваться Tiberius.": "Remove \"{0}\"? They won't be able to use Tiberius anymore.",
+"Пускать из сети студии": "Allow from the studio network",
+"Адрес в сети": "Network address",
+"Как подключиться": "How to connect",
+"Компьютер:": "Computer:",
+"поставить Tiberius (тот же установщик) — он сам найдёт этот компьютер в сети.": "install Tiberius (the same installer) — it will find this computer on the network by itself.",
+"Телефон:": "Phone:",
+"открыть адрес в браузере → «Поделиться» → «На экран „Домой“».": "open the address in a browser → \"Share\" → \"Add to Home Screen\".",
+"В первый раз Windows здесь спросит про брандмауэр — «Разрешить».": "The first time, Windows here will ask about the firewall — \"Allow\".",
+"сервер не отвечает": "the server isn't responding",
+"работает": "running",
+"Tiberius не на связи": "Tiberius is offline",
+"Адрес из интернета": "Internet address",
+"Открыть": "Open",
+"Отключить доступ из интернета?": "Turn off access from the internet?",
+"Чтобы пользоваться Tiberius из дома, со смены, с телефона без VPN, студии нужен свой небольшой сервер: он только передаёт трафик между людьми и этим компьютером. Сервер ваш — переписка ни через кого больше не идёт.": "To use Tiberius from home, from the set, or from a phone without a VPN, the studio needs its own small server: it only relays traffic between people and this computer. The server is yours — conversations don't go through anyone else.",
+"Арендуйте VPS у любого хостинга в России": "Rent a VPS from any hosting provider",
+"Ubuntu 22.04 или 24.04, самый простой тариф (1 ядро, 1 ГБ). Нужен root-доступ.": "Ubuntu 22.04 or 24.04, the simplest plan (1 core, 1 GB). Root access is required.",
+"Выполните на сервере одну команду": "Run one command on the server",
+"Свой домен, уже направленный на сервер: допишите перед bash": "Your own domain, already pointed at the server: add it before bash",
+"Впишите адрес и ключ, которые напечатала команда": "Enter the address and key the command printed",
+"Адрес сервера": "Server address",
+"Ключ": "Key",
+"Подключить": "Connect",
+"Проверяю сервер…": "Checking the server…",
+"Telegram не подключён{0}. Подключить — «Ещё… → Новая установка» поверх этой: в мастере на шаге «Проект» есть Telegram-бот.": "Telegram isn't connected{0}. To connect — \"More… → New installation\" on top of this one: the wizard's \"Project\" step has the Telegram bot.",
+"Бот": "Bot",
+"Как пустить человека": "How to let someone in",
+"В самом боте: «Доступ» → «Пригласить» → переслать ссылку. По ней человек сразу в боте, логин не нужен.": "In the bot itself: \"Access\" → \"Invite\" → forward the link. With it the person is in the bot right away, no login needed.",
+"Важно": "Important",
+"Переписка с ботом идёт через серверы Telegram, как обычные чаты. Для материалов под NDA — приложение.": "Conversations with the bot go through Telegram's servers, like regular chats. For NDA material — the app.",
+"Ещё": "More",
+"То, что нужно редко.": "Things you rarely need.",
+"Найти уже стоящий": "Find an existing one",
+"Tiberius поставлен вручную — найду его папку и подключу сюда, ничего не меняя.": "Tiberius was installed manually — I'll find its folder and connect it here without changing anything.",
+"Подключиться к другому серверу": "Connect to another server",
+"Tiberius работает на другом компьютере — в сети студии или по адресу из интернета.": "Tiberius runs on another computer — on the studio network or at an internet address.",
+"Убрать «{0}» из списка? Tiberius продолжит работать.": "Remove \"{0}\" from the list? Tiberius will keep running.",
+"Уже стоящий Tiberius": "Existing Tiberius",
+"Ищу папки с Tiberius на этом компьютере. Менеджер только запомнит папку и посмотрит, какие модели уже стоят, — код, настройки и модели не трогает.": "Looking for Tiberius folders on this computer. The manager will only remember the folder and see which models are already installed — it doesn't touch code, settings or models.",
+"Ищу…": "Searching…",
+"Или папка вручную": "Or a folder manually",
+"Папка": "Folder",
+"Смотрю, какие модели уже стоят…": "Looking at which models are already installed…",
+"Не нашёл. Укажите папку вручную — ту, где лежат bot.py и app.py.": "Not found. Enter the folder manually — the one with bot.py and app.py.",
+"Поиск не удался: {0}": "Search failed: {0}",
+"Ищу Tiberius в вашей сети…": "Looking for Tiberius on your network…",
+"Ищу (до 10 секунд)…": "Searching (up to 10 seconds)…",
+"Или адрес вручную": "Or an address manually",
+"Его даёт администратор: в Tiberius на сервере — «Доступ → В сети студии» или «Из интернета» (если вы не в сети студии).": "The administrator gives it: in Tiberius on the server — \"Access → On the studio network\" or \"From the internet\" (if you're not on the studio network).",
+"Как подписать ярлык": "Shortcut label",
+"Открывать при включении компьютера": "Open when the computer turns on",
+"http://192.168.1.20:8095/ или https://сервер/…": "http://192.168.1.20:8095/ or https://server/…",
+"по имени помощника": "by the assistant's name",
+"В сети {0} Tiberius не нашёлся. Проверьте, что компьютер с Tiberius включён и в той же сети, или введите адрес вручную.": "Tiberius wasn't found on the {0} network. Check that the computer with Tiberius is on and on the same network, or enter the address manually.",
+"Подключаюсь к «{0}» через": "Connecting to \"{0}\" via",
+"с": "s",
+"Можно свернуть окно — всё идёт само.": "You can minimize the window — everything runs by itself.",
+"Идёт…": "Working…",
+"Не получилось": "Didn't work",
+"Всё прошло. Если меняли код или модели — Tiberius перезапустится сам за 15–20 секунд.": "All done. If code or models were changed, Tiberius will restart by itself in 15–20 seconds.",
+"Дальше": "Next",
+"Разведка не удалась: {0}": "Scouting failed: {0}",
+"\n=== Машина «{0}» ===": "\n=== Machine \"{0}\" ===",
+"Система: {0} {1} ({2})": "System: {0} {1} ({2})",
+"Процессор: {0}, ядер: {1}; оперативка: {2} ГБ": "CPU: {0}, cores: {1}; RAM: {2} GB",
+"\n=== Набор для проекта «{0}» → {1} ===": "\n=== Set for the project \"{0}\" → {1} ===",
+"    бот @{0} готов": "    bot @{0} is ready",
+"Ссылка администратора: https://t.me/{0}?start={1}": "Administrator link: https://t.me/{0}?start={1}",
+"    Откройте её первым на своём телефоне — бот запомнит вас как администратора. Остальных пускайте кнопкой «👥 Доступ».": "    Open it first on your phone — the bot will remember you as the administrator. Let others in with the \"👥 Access\" button.",
+"Ollama (языковые модели)": "Ollama (language models)",
+"    качаю {0} (это может быть долго)…": "    downloading {0} (this may take a while)…",
+"    кладу в Ollama как {0}…": "    putting it into Ollama as {0}…",
+"ComfyUI (рисование)": "ComfyUI (drawing)",
+"    ставлю зависимости ComfyUI…": "    installing ComfyUI dependencies…",
+"Код Tiberius": "Tiberius code",
+"    окружение Python для бота: {0}": "    Python environment for the bot: {0}",
+"Настройки проекта": "Project settings",
+"    Запиши пароль — он показывается один раз. Остальным: python app.py adduser «Имя» [--perms chat,draw,search,kb]": "    Write the password down — it's shown only once. For others: python app.py adduser \"Name\" [--perms chat,draw,search,kb]",
+"Запуск и самопроверка": "Launch and self-check",
+"Приложение: http://127.0.0.1:{0}/  (в сети студии — по адресу этой машины)": "App: http://127.0.0.1:{0}/  (on the studio network — at this machine's address)",
+"\n=== Что стоит из плана «{0}» ===": "\n=== What's installed from the plan \"{0}\" ===",
+"Tiberius — установщик ({0}), {1}": "Tiberius — installer ({0}), {1}",
+"План сохранён: {0}": "Plan saved: {0}",
+"Уже стоит: ": "Already installed: ",
+"Сеть: ": "Network: ",
+"Нужно места: ~{0} ГБ": "Space needed: ~{0} GB",
+"Автозапуск и ярлыки": "Autostart and shortcuts",
+"Ярлык запуска": "Launch shortcut",
+"Не хватает: {0}": "Missing: {0}",
+"разрешить некоммерческие модели": "allow non-commercial models",
+"как зовут ассистента у заказчика": "the assistant's name at the client",
+"имя администратора (тебя) — получит логин со всеми правами": "the administrator's name (yours) — gets a login with all permissions",
+"проверять обновления на сервере автора (по умолчанию — нет)": "check for updates on the author's server (default — no)",
+"отправлять автору отчёт о состоянии (только вместе с --updates)": "send the author a health report (only together with --updates)",
+"кому писать, если сломалось (покажется в самопроверке)": "who to contact if it breaks (shown in the self-check)",
+"токен Telegram-бота от @BotFather (без него Telegram выключен)": "Telegram bot token from @BotFather (without it Telegram is off)",
+"имя бота в Telegram (по умолчанию — имя помощника)": "bot name in Telegram (default — the assistant's name)",
+"прокси для api.telegram.org, если он закрыт: http://адрес:порт": "proxy for api.telegram.org if it's blocked: http://address:port",
+"взять разведку из probe.json другой машины (подобрать план удалённо)": "take the scouting from another machine's probe.json (plan remotely)",
+"не сверять файлы моделей с сервером": "don't verify model files against the server",
+"ничего из нужного": "none of what's needed",
+"всё доступно": "everything is available",
+", свободно {0} ГБ": ", {0} GB free",
+"{0} — локальный ИИ проекта. Работает на компьютере студии.": "{0} — the project's local AI. Runs on the studio's computer.",
+"готово": "done",
+"\n=== Готово": "\n=== Done",
+" — запусти «install», докачает только недостающее": " — run \"install\", it will download only what's missing",
+" (пробный прогон, ничего не менял)": " (dry run, nothing changed)",
+"НЕДОСТУПНО: ": "UNAVAILABLE: ",
+" — для huggingface укажи --hf-mirror или --proxy": " — for huggingface set --hf-mirror or --proxy",
+"Tiberius: {0} (окно откроется само; это окно консоли можно свернуть)": "Tiberius: {0} (the window will open by itself; you can minimize this console window)",
+"Готово: модели обновлены, Tiberius перезапускается (15–20 секунд).": "Done: models updated, Tiberius is restarting (15–20 seconds).",
+"включён": "on",
+"язык помощника: ru (по умолчанию) или en": "assistant language: ru (default) or en",
+"Language / Язык": "Language"
+}</script>
+<script>try { if (localStorage.getItem("tib.lang") === "en") window.TI_DICT = JSON.parse(document.getElementById("i18n-en").textContent); } catch (e) {}</script>
+<script id="i18n-js">
+/* Тиберий по-английски. Подключается только при английском языке (window.TI_DICT — словарь web/i18n-en.json):
+   переводит то, что видно на странице, — тексты, подсказки, всплывающие окна, — по мере появления. Русский режим этот файл не трогает.
+   Тот же алгоритм, что tr() в bot.py: точное совпадение → шаблон с {0} → построчно → известные куски. */
+(function () {
+  "use strict";
+  var D = window.TI_DICT;
+  if (!D || window.TI_TR) return;
+  var CYR = /[А-Яа-яЁё]/, CYR_G = /[А-Яа-яЁё]/g;
+  var PH = /\{\{|\}\}|\{([A-Za-z_]\w*|\d*)(?:![rsa])?(?::[^{}]*)?\}/g;
+  var NUM = "([\\d.,:\\-–+ ]+?)", ANY = "([\\s\\S]*?)", LINE = "([^\\n]*?)", EMO = /^[^\p{L}\p{N}_\s]+\s+(?=[\p{L}\p{N}_])/u;
+  var exact = new Map(), tpls = [], pieces = [];
+
+  function unesc(s) { return s.replace(/\{\{/g, "{").replace(/\}\}/g, "}"); }
+  function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function hasPh(s) { PH.lastIndex = 0; var m; while ((m = PH.exec(s))) if (m[0] !== "{{" && m[0] !== "}}") return true; return false; }
+
+  function add(k, v) {
+    if (!k || !CYR.test(k)) return;
+    if (!hasPh(k)) {
+      var uk = unesc(k);
+      if (!exact.has(uk)) exact.set(uk, unesc(v));
+      if ((uk.match(CYR_G) || []).length >= 3 || /^[А-ЯЁ]{2}$/.test(uk)) pieces.push(uk);  // и единицы: ГБ, МБ
+      return;
+    }
+    var src = "", names = [], lits = [], ends = [], last = 0, m;
+    PH.lastIndex = 0;
+    while ((m = PH.exec(k))) {
+      var lit = k.slice(last, m.index);
+      if (m[0] === "{{" || m[0] === "}}") { src += reEsc(lit + m[0][0]); lits.push(lit + m[0][0]); last = PH.lastIndex; continue; }
+      src += reEsc(lit) + "\u0000"; lits.push(lit); names.push(m[0]); last = PH.lastIndex; ends.push(last);
+    }
+    var tail = k.slice(last); src += reEsc(tail); lits.push(tail);
+    var ml = ends.map(function (e) { var r = k.slice(e); return !r.replace(/ /g, "") || r.charAt(0) === "\n"; });  // {0} многострочный, только если дальше конец или новая строка
+    var litAll = lits.join(""), ncyr = (litAll.match(CYR_G) || []).length;
+    if (!ncyr) return;
+    var frag = lits.reduce(function (a, b) { return b.length > a.length ? b : a; }, "");
+    var label = names.length === 1 && !tail && /:\s*$/.test(lits[0]);  // «Ты: {0}» — подпись перед любым текстом
+    var parts = src.split("\u0000"), rx = parts[0];
+    for (var j = 1; j < parts.length; j++) rx += (ncyr < 4 && !label ? NUM : ml[j - 1] ? ANY : LINE) + parts[j];
+    tpls.push({re: new RegExp("^" + rx + "$"), names: names, en: v, frag: frag, w: litAll.length});
+  }
+
+  function addAll(k, v) {
+    add(k, v);
+    var tk = k.trim(), tv = v.trim();
+    if (tk !== k) add(tk, tv);
+    var em = EMO.exec(k), ev = EMO.exec(v);  // «🎨 Нарисовать» — и без значка: в приложении кнопки рисуются без эмодзи
+    if (em && ev) add(k.slice(em[0].length), v.slice(ev[0].length));
+    if (k.indexOf("\n") >= 0) {  // многострочные строки — ещё и по строкам: сообщения часто склеены из нескольких
+      var a = k.split("\n"), b = v.split("\n");
+      if (a.length === b.length) for (var i = 0; i < a.length; i++) if (a[i].trim()) add(a[i].trim(), b[i].trim());
+    }
+  }
+  for (var k in D) if (Object.prototype.hasOwnProperty.call(D, k)) addAll(k, D[k]);
+  tpls.sort(function (a, b) { return b.w - a.w; });
+  pieces.sort(function (a, b) { return b.length - a.length; });
+  var L = "[\\p{L}\\p{N}_]";
+  var PIECES = pieces.length ? new RegExp(pieces.map(function (p) {
+    return (/^[\p{L}\p{N}]/u.test(p) ? "(?<!" + L + ")" : "") + reEsc(p) + (/[\p{L}\p{N}]$/u.test(p) ? "(?!" + L + ")" : "");
+  }).join("|"), "gu") : null;
+  var HEAD = PIECES ? new RegExp(PIECES.source, "u") : null;
+
+  function fill(t, g) {
+    var anon = 0;
+    return t.en.replace(PH, function (tok) {
+      if (tok === "{{") return "{";
+      if (tok === "}}") return "}";
+      var i;
+      if (tok === "{}") { var n = -1; for (i = 0; i < t.names.length; i++) if (t.names[i] === "{}" && ++n === anon) break; anon++; }
+      else i = t.names.indexOf(tok);
+      return i >= 0 && i < t.names.length ? tr(g[i + 1]) : tok;
+    });
+  }
+
+  var memo = new Map();
+  function tr(s) {
+    if (typeof s !== "string" || !CYR.test(s)) return s;
+    if (exact.has(s)) return exact.get(s);
+    if (memo.has(s)) return memo.get(s);
+    var out, ws = /^(\s*)([\s\S]*?)(\s*)$/.exec(s);
+    if (ws[1] || ws[3]) out = ws[1] + tr(ws[2]) + ws[3];
+    else {
+      if (PIECES && s.indexOf("\n") < 0 && !CYR.test(s.replace(PIECES, ""))) out = s.replace(PIECES, function (p) { return exact.get(p); });
+      if (out === undefined && s.indexOf("; ") >= 0 && s.indexOf("\n") < 0) {  // перечень через «; » — сначала по пунктам, если так переводится целиком
+        var o = s.split("; ").map(function (x) {  // «…: 15 ГБ.» — точку в конце отдельно, если без неё переводится
+          var t = tr(x);
+          if (CYR.test(t) && /\.$/.test(x)) { var t2 = tr(x.slice(0, -1)) + "."; if (!CYR.test(t2)) return t2; }
+          return t;
+        }).join("; ");
+        if (!CYR.test(o)) out = o;
+      }
+      for (var i = 0; i < tpls.length && out === undefined; i++) {
+        var t = tpls[i];
+        if (s.indexOf(t.frag) < 0) continue;
+        var g = t.re.exec(s);
+        if (g) out = fill(t, g);
+      }
+      if (out === undefined && s.indexOf("\n") >= 0) out = s.split("\n").map(tr).join("\n");
+      var em = out === undefined && EMO.exec(s);  // «✅ свободно на диске 130 ГБ» — значок отдельно, текст по словарю
+      if (em) out = em[0] + tr(s.slice(em[0].length));
+      if (out === undefined && PIECES) {
+        HEAD.lastIndex = 0;
+        var h = HEAD.exec(s), e = h ? h.index + h[0].length : 0;  // «✅ Ollama работает» + «, моделей: 5» — начало известно, остаток отдельно
+        out = h && e < s.length && !CYR.test(s.slice(0, h.index)) ? s.slice(0, h.index) + exact.get(h[0]) + tr(s.slice(e))
+          : s.replace(PIECES, function (p) { return exact.get(p); });
+      }
+      if (out === undefined) out = s;
+    }
+    if (memo.size > 5000) memo.clear();
+    memo.set(s, out);
+    return out;
+  }
+
+  // ---- страница ----
+  var ATTRS = ["placeholder", "title", "aria-label", "alt"];
+  var SKIP = {SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1};  // текст внутри не трогаем; подсказки (placeholder) — переводим
+  var seen = new WeakMap();
+  function skipEl(el) { return !el || SKIP[el.tagName] || el.isContentEditable; }
+  function attr(el, a) {
+    var v = el.getAttribute(a);
+    if (!v || !CYR.test(v)) return;
+    var memoA = seen.get(el) || {};
+    if (memoA[a] === v) return;
+    var t = tr(v);
+    memoA[a] = t; seen.set(el, memoA);
+    if (t !== v) el.setAttribute(a, t);
+  }
+  function node(n) {
+    if (n.nodeType === 3) {
+      var v = n.nodeValue;
+      if (!CYR.test(v) || skipEl(n.parentNode) || seen.get(n) === v) return;
+      var t = tr(v);
+      seen.set(n, t);
+      if (t !== v) n.nodeValue = t;
+    } else if (n.nodeType === 1 && !n.isContentEditable) {
+      for (var i = 0; i < ATTRS.length; i++) attr(n, ATTRS[i]);
+      if (n.tagName === "INPUT" && /^(button|submit)$/i.test(n.type) && CYR.test(n.value)) n.value = tr(n.value);
+      if (!skipEl(n)) for (var c = n.firstChild; c; c = c.nextSibling) node(c);
+    }
+  }
+  window.TI_TR = tr;
+  window.TI_LANG = "en";
+  ["alert", "confirm", "prompt"].forEach(function (f) {
+    var o = window[f];
+    if (o) window[f] = function (msg) { var a = [].slice.call(arguments); a[0] = tr(String(msg == null ? "" : msg)); return o.apply(window, a); };
+  });
+  var root = document.documentElement;
+  root.lang = "en";
+  node(root);
+  new MutationObserver(function (ms) {
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (m.type === "characterData") node(m.target);
+      else if (m.type === "attributes") { if (!m.target.isContentEditable) attr(m.target, m.attributeName); }
+      else for (var j = 0; j < m.addedNodes.length; j++) node(m.addedNodes[j]);
+    }
+  }).observe(root, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+  document.addEventListener("DOMContentLoaded", function () { node(root); if (CYR.test(document.title)) document.title = tr(document.title); });
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tiberius</title>
@@ -28,6 +836,7 @@ button, input { font: inherit; color: inherit; }
 .mark { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line2);
   font: 500 19px/1 var(--serif); color: var(--ivory); background: radial-gradient(circle at 30% 25%, #26262c, #121215); }
 .brand b { display: block; font: 500 18px/1.05 var(--serif); letter-spacing: .02em; }
+.langbtn { margin-left: auto; background: none; border: 1px solid var(--line, #333); color: var(--muted); border-radius: 8px; padding: 3px 8px; font: 600 11px/1.4 inherit; letter-spacing: .08em; cursor: pointer; }
 .brand small { color: var(--muted); font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; }
 .steps { display: flex; flex-direction: column; gap: 4px; }
 .steps button { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; background: none; border-radius: 12px; text-align: left; cursor: pointer; color: var(--muted); }
@@ -221,7 +1030,7 @@ h1 { font: 500 31px/1.1 var(--serif); letter-spacing: .01em; margin: 0 0 6px; }
 <body>
 <div class="shell">
   <aside class="rail">
-    <div class="brand"><div class="mark">T</div><div><b>Tiberius</b><small id="where"></small></div></div>
+    <div class="brand"><div class="mark">T</div><div><b>Tiberius</b><small id="where"></small></div><button class="langbtn" id="langBtn" title="Language / Язык">EN</button></div>
     <nav class="steps" id="steps"></nav>
     <div class="foot"><span id="osline"></span></div>
   </aside>
@@ -241,6 +1050,10 @@ const api = async (name, body) => {
   const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
 };
 const STEPS = ["Машина", "Модели", "Проект", "Установка"];
+// режим «Для дома и семьи» не показывает каталог моделей: шаг «Модели» пропускается, ставится набор «Рекомендуем»
+const stepIdx = () => S.who === "family" ? [0, 2, 3] : S.who ? [0, 1, 2, 3] : [];
+const WHO = [["family", "Для дома и семьи", "Несколько человек, память о доме и близких, всё просто. Настройки и подбор под видеокарту Tiberius берёт на себя."],
+             ["enthusiast", "Я энтузиаст", "Все модели и ключи под рукой, «Приборы» со скоростью ответов, API для своих навыков. Разработчики — сюда же."]];
 let S = {step: 0, data: null, sel: new Set(), commercial: true, onlyFit: false, disks: [], cfg: {}, real: null, installing: false};
 
 const NAV = [[() => "Чат", () => chatHere()], [() => "Сервер", () => overview()], [() => "Нейросети", () => modelsMgr()], [() => "Доступ", () => access()]];
@@ -285,10 +1098,12 @@ function rail() {
     if ($("#steps [data-more]")) $("#steps [data-more]").onclick = () => more();
     return;
   }
-  $("#steps").innerHTML = (S.installing ? "" : `<button data-back="1"><span class="n">←</span>Назад</button><div class="navsep"></div>`) + STEPS.map((t, i) => `<button class="${i === S.step ? "cur" : ""} ${i < S.step ? "done" : ""}" ${(!S.data || S.installing || i > S.maxStep) ? "disabled" : ""} data-i="${i}">
-    <span class="n">${i < S.step ? "✓" : i + 1}</span>${t}</button>`).join("");
+  $("#steps").innerHTML = (S.installing ? "" : `<button data-back="1"><span class="n">←</span>Назад</button><div class="navsep"></div>`) + stepIdx().map((i, k) => `<button class="${i === S.step ? "cur" : ""} ${i < S.step ? "done" : ""}" ${(!S.data || S.installing || i > S.maxStep) ? "disabled" : ""} data-i="${i}">
+    <span class="n">${i < S.step ? "✓" : k + 1}</span>${STEPS[i]}</button>`).join("")
+    + (S.who && !S.installing ? `<div class="navsep"></div><button data-who="1"><span class="n">◐</span>${WHO.find(w => w[0] === S.who)[1]}</button>` : "");
   document.querySelectorAll("#steps button[data-i]").forEach(b => b.onclick = () => go(+b.dataset.i));
   if ($("#steps [data-back]")) $("#steps [data-back]").onclick = () => { if (!S.installing) home(); };
+  if ($("#steps [data-who]")) $("#steps [data-who]").onclick = () => whoView();
 }
 function go(i) { enter(); S.step = i; S.maxStep = Math.max(S.maxStep || 0, i); rail(); [machine, models, project, installView][i](); $("#main").scrollTop = 0; }
 const gbs = n => (Math.round(n * 10) / 10).toLocaleString("ru") + " ГБ";
@@ -344,8 +1159,8 @@ function machine() {
       ${can.length ? `<ul class="can">${can.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<span style="color:var(--muted)">Можно всё равно выбрать вручную на следующем шаге.</span>`}
       ${cant.length ? `<div class="hint" style="margin-top:12px">Не потянет: ${esc(cant.join(", "))} — для этого нужна видеокарта мощнее.</div>` : ""}
       ${cantOs.length ? `<div class="hint" style="margin-top:6px">Пока не работает на ${osWord}: ${esc(cantOs.join(", "))}.</div>` : ""}</div>`;
-  dock(`<div class="sum"></div><button class="btn main" id="next">Дальше — модели</button>`);
-  $("#next").onclick = () => go(1);
+  dock(`<div class="sum"></div><button class="btn main" id="next">${S.who === "family" ? "Дальше" : "Дальше — модели"}</button>`);
+  $("#next").onclick = () => go(S.who === "family" ? 2 : 1);
 }
 
 // ---------- 2. модели
@@ -551,12 +1366,13 @@ function project() {
   $("#main").innerHTML = `
     <h1>Проект</h1>
     <p class="lead">Три вопроса — и можно ставить. Остальных людей добавите после установки.</p>
+    ${S.who === "family" ? `<div class="infobox" style="max-width:860px;margin-bottom:18px">Поставим готовый набор под этот компьютер: ${esc([...totals().all].map(by).filter(m => m.kind !== "part").map(m => m.title).join(" · "))}. Это ${gbs(totals().size)}.</div>` : ""}
     <div class="form">
       <div class="field" style="grid-column:1/-1"><label>Куда сохранить</label><div class="row"><input id="f_dir" value="${esc(S.cfg.dir)}"><button class="btn" id="browse">Выбрать…</button></div>
         <small>Здесь будут программы и модели. <span id="dirfree"></span></small></div>
       ${FIELDS.map(fld).join("")}
     </div>
-    <div style="margin-top:30px" class="switch ${S.cfg.tg_on ? "on" : ""}" id="tgsw"><i></i><span><b>Telegram-бот</b> <span style="color:var(--muted)">— по желанию</span><br><span style="color:var(--muted);font-size:13px">Чтобы писать помощнику с телефона из Telegram, а не только в приложении.</span></span></div>
+    <div style="margin-top:30px" class="switch ${S.cfg.tg_on ? "on" : ""}" id="tgsw"><i></i><span><b>Telegram-бот</b> <span style="color:var(--muted)">— можно пропустить</span><br><span style="color:var(--muted);font-size:13px">Чтобы писать помощнику с телефона из Telegram, а не только в приложении.</span></span></div>
     <div id="tgbox" style="${S.cfg.tg_on ? "" : "display:none"}">
       <div class="infobox" style="max-width:860px">Как получить токен: в Telegram откройте <b style="color:var(--text)">@BotFather</b> → <b style="color:var(--text)">/newbot</b> → придумайте имя и адрес бота (адрес заканчивается на <i>bot</i>) → BotFather пришлёт токен вида <i>123456789:AAE…</i> — скопируйте его сюда.<br>
         Переписка в Telegram проходит через серверы Telegram. Для материалов под NDA — приложение Tiberius: оно работает только внутри вашей сети.</div>
@@ -565,10 +1381,11 @@ function project() {
           <small id="tgres">${S.tgres || "Установщик сам проверит токен, задаст боту имя и описание и даст вам ссылку администратора."}</small></div>
         <div class="field"><label>Имя бота в Telegram</label><input id="f_tg_name" value="${esc(S.cfg.tg_name || "")}" placeholder="${esc(S.cfg.name || "Tiberius")}"><small>Как бот подписан в списке чатов. Пусто — как имя помощника.</small></div>
       </div>
+      <button class="btn" id="tgskip" style="margin-top:14px">Пропустить Telegram</button>
     </div>
     <div style="margin-top:22px" class="switch ${S.cfg.updates ? "on" : ""}" id="updsw"><i></i><span><b>Проверять обновления у автора</b> <span style="color:var(--muted)">— по желанию</span><br><span style="color:var(--muted);font-size:13px">Раз в 6 часов программа обращается к серверу автора${S.data.update_host ? ` (<b style="color:var(--text)">${esc(S.data.update_host)}</b>)` : ""} и проверяет, вышла ли новая версия. Сервер видит IP-адрес этого компьютера и номер версии. Обновление ставится только по кнопке администратора, перед этим видно, что изменилось; подпись выпуска проверяется. Документы, переписка и файлы не передаются. Выключить можно в любой момент.</span></span></div>
     <div style="margin-top:14px;${S.cfg.updates ? "" : "display:none"}" class="switch ${S.cfg.report ? "on" : ""}" id="repsw"><i></i><span><b>Отправлять автору отчёт о состоянии</b><br><span style="color:var(--muted);font-size:13px">Раз в 6 часов: версия, видеокарта и память, свободное место, список моделей, итог самопроверки (только ✅/❌), число ошибок, сколько файлов в базе и людей, имя помощника. Документы, вопросы и ответы — никогда. Помогает автору находить поломки.</span></span></div>
-    <details class="adv" ${S.advOpen ? "open" : ""}><summary>Для специалиста</summary><div class="form" style="margin-top:14px">${ADV.map(fld).join("")}</div>
+    <details class="adv" ${S.advOpen ? "open" : ""} style="${S.who === "family" && S.data.probe.net.huggingface ? "display:none" : ""}"><summary>Для специалиста</summary><div class="form" style="margin-top:14px">${ADV.map(fld).join("")}</div>
       <div style="margin-top:18px" class="switch ${S.cfg.dry ? "on" : ""}" id="dry"><i></i><span><b>Пробный прогон</b><br><span style="color:var(--muted);font-size:13px">Показать все шаги, ничего не скачивая и не меняя.</span></span></div></details>`;
   const all = [...FIELDS, ...ADV];
   const sync = () => {
@@ -582,6 +1399,7 @@ function project() {
   const dirChanged = async () => {
     S.cfg.dir = $("#f_dir").value.trim();
     try { S.disks = (await api("disk", {dir: S.cfg.dir})).disks; } catch {}
+    if (!$("#dirfree")) return;  // пока ждали ответ, человек уже ушёл с этого шага — не трогаем чужой экран
     const t = totals(), d = S.disks.find(x => x.target);
     $("#dirfree").innerHTML = d ? `Нужно около ${gbs(t.size)}, на диске ${esc(d.path)} свободно ${gbs(d.free_gb)}` + (t.size > d.free_gb ? ` — <span style="color:var(--bad)">не хватит, выберите другой диск</span>` : ".") : "";
     projDock();
@@ -591,6 +1409,7 @@ function project() {
   $("#dry").onclick = () => { S.cfg.dry = !S.cfg.dry; $("#dry").classList.toggle("on", S.cfg.dry); projDock(); };
   $("#updsw").onclick = () => { S.cfg.updates = !S.cfg.updates; if (!S.cfg.updates) S.cfg.report = false; $("#updsw").classList.toggle("on", S.cfg.updates); $("#repsw").classList.toggle("on", S.cfg.report); $("#repsw").style.display = S.cfg.updates ? "" : "none"; };
   $("#repsw").onclick = () => { S.cfg.report = !S.cfg.report; $("#repsw").classList.toggle("on", S.cfg.report); };
+  $("#tgskip").onclick = () => { S.cfg.tg_on = false; project(); };
   $("#tgsw").onclick = () => { S.cfg.tg_on = !S.cfg.tg_on; $("#tgsw").classList.toggle("on", S.cfg.tg_on); $("#tgbox").style.display = S.cfg.tg_on ? "" : "none"; };
   ["tg_token", "tg_name"].forEach(k => $("#f_" + k).oninput = () => { S.cfg[k] = $("#f_" + k).value.trim(); if (k === "tg_token") { S.tgres = ""; S.tgok = null; } });
   $("#tgchk").onclick = async () => {
@@ -607,7 +1426,17 @@ function projDock() {
   dock(`<div class="sum"><b>${[...t.all].filter(id => by(id).kind !== "part").length} моделей · ${gbs(t.size)}</b>
     <span style="color:var(--muted)"> → ${esc(S.cfg.dir)}</span>${over ? `<div style="color:var(--bad);font-size:13px">Не хватает места на диске</div>` : ""}</div>
     <button class="btn main" id="next" ${over ? "disabled" : ""}>${S.cfg.dry ? "Пробный прогон" : "Установить"}</button>`);
-  $("#next").onclick = () => S.cfg.dry ? start() : consent();
+  $("#next").onclick = () => tgGate(() => S.cfg.dry ? start() : consent());
+}
+// Telegram включён по умолчанию, но токена у человека может ещё не быть: спрашиваем один раз, а не падаем ошибкой при старте
+function tgGate(next) {
+  if (!S.cfg.tg_on || (S.cfg.tg_token || "").trim()) return next();
+  if ($("#tggate")) return;
+  $("#main").insertAdjacentHTML("afterbegin", `<div class="warnbox" id="tggate" style="margin:0 0 18px"><b>Продолжить без Telegram?</b><br>Токена бота пока нет, поэтому Telegram не включится. Его можно добавить позже.
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn main" id="tgnone">Продолжить без Telegram</button><button class="btn" id="tgtoken">Ввести токен</button></div></div>`);
+  $("#main").scrollTop = 0;
+  $("#tgnone").onclick = () => { S.cfg.tg_on = false; project(); next(); };
+  $("#tgtoken").onclick = () => { $("#tggate").remove(); $("#f_tg_token").focus(); };
 }
 
 // ---------- разрешение на самостоятельную установку
@@ -648,7 +1477,7 @@ function consent() {
 // ---------- 4. установка
 async function start() {
   let r;
-  try { r = await api("install", {...S.cfg, all: !S.commercial, models: [...S.sel]}); } catch (e) { r = {error: e.message}; }
+  try { r = await api("install", {...S.cfg, lang: localStorage.getItem("tib.lang") === "en" ? "en" : "ru", all: !S.commercial, models: [...S.sel], mode: S.who}); } catch (e) { r = {error: e.message}; }
   if (r.error) {  // ошибка до старта — остаёмся на шаге «Проект» и объясняем
     go(2); $("#main").insertAdjacentHTML("afterbegin", `<div class="warnbox" style="margin:0 0 18px">${esc(r.error)}</div>`); return;
   }
@@ -1112,15 +1941,34 @@ async function startWizard(inst) {
   if (inst) inst.models.forEach(id => by(id) && by(id).kind !== "part" && S.sel.add(id));
   S.disks = S.data.probe.disks;
   S.cfg = {dir: inst ? inst.dir : S.data.defaults.dir, project: inst ? inst.project : "tiberius", name: inst ? inst.name : "Tiberius", admin: "", support: "",
-           port: inst ? inst.port : S.data.defaults.port, hf_mirror: "", tg_proxy: "", tg_on: false, tg_token: "", tg_name: "", dry: false, updates: false, report: false};
+           port: inst ? inst.port : S.data.defaults.port, hf_mirror: "", tg_proxy: "", tg_on: true, tg_token: "", tg_name: "", dry: false, updates: false, report: false};
   if (inst) S.projTouched = true;
-  S.maxStep = inst ? 1 : 0; go(inst ? 1 : 0);
+  S.who = null; S.whoPick = S.data.mode || null; S.advOpen = false; S.maxStep = 0;
+  whoView();  // первый экран: кто будет пользоваться
+}
+function whoView() {
+  enter(); S.who = null; S.step = -1; rail();
+  $("#main").innerHTML = `
+    <h1>Как будете пользоваться?</h1>
+    <p class="lead">От ответа зависит, что покажет мастер. Сам Tiberius один и тот же — режим можно сменить позже.</p>
+    <div class="presets" id="who">${WHO.map(([k, t, d]) => `<div class="preset ${k === S.whoPick ? "on" : ""}" data-k="${k}"><b>${t}</b><p>${d}</p></div>`).join("")}</div>`;
+  document.querySelectorAll("#who .preset").forEach(el => el.onclick = () => { S.whoPick = el.dataset.k; whoView(); });
+  dock(`<div class="sum">${S.whoPick ? "" : "Выберите один из вариантов"}</div><button class="btn main" id="next" ${S.whoPick ? "" : "disabled"}>Дальше</button>`);
+  $("#next").onclick = () => {
+    S.who = S.whoPick; S.advOpen = S.who === "enthusiast";
+    S.maxStep = S.inst ? 1 : 0;
+    go(S.inst ? (S.who === "family" ? 2 : 1) : 0);
+  };
 }
 
 (async () => {
   rail();
   home();
-  setInterval(() => fetch("/api/state").catch(() => {}), 10000);  // окно живо — менеджер не закрывается
+  setInterval(() => fetch("/api/state").catch(() => {}), 10000);
+  (function () {  // язык окна и помощника: EN/RU в углу; выбор уйдёт в установку (LANG в .env)
+    const b = document.getElementById("langBtn"), en = localStorage.getItem("tib.lang") === "en";
+    if (b) { b.textContent = en ? "RU" : "EN"; b.onclick = () => { localStorage.setItem("tib.lang", en ? "ru" : "en"); location.reload(); }; }
+  })();  // окно живо — менеджер не закрывается
 })();
 </script>
 </body>
