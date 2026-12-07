@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.83"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.84"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -435,14 +435,45 @@ def lang_seen(frm):
         LANG_SEEN[str(uid)] = code
 
 
+LOG_MAX, LOG_KEEP = 10_000_000, 5  # bot.log больше 10 МБ → bot.log.1 … bot.log.5, старше — удаляется
+_LOG_LOCK = threading.Lock()
+
+
+def log_rotate(path=None):
+    """bot.log → bot.log.1, .1 → .2 … последний (.5) пропадает. На Windows файл может держать другой процесс — тогда в другой раз."""
+    path = path or LOG
+    try:
+        for i in range(LOG_KEEP - 1, 0, -1):
+            if os.path.exists(f"{path}.{i}"):
+                os.replace(f"{path}.{i}", f"{path}.{i + 1}")
+        os.replace(path, f"{path}.1")
+    except OSError:
+        pass
+
+
 def log(*a):
     s = time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(str(x) for x in a)
-    print(s, flush=True)
+    if sys.stdout and sys.stdout.isatty():  # под смотрителем stdout — это bot.out: туда не дублируем
+        print(s, flush=True)
     try:
-        with open(LOG, "a", encoding="utf-8") as f:
-            f.write(s + "\n")
+        with _LOG_LOCK:
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(s + "\n")
+                big = f.tell() > LOG_MAX
+            if big:
+                log_rotate()
     except Exception:
         pass
+
+
+def said(text):
+    """что писать в журнал вместо текста сообщения: сам текст туда не попадает (LOG_TEXT=1 в .env — для отладки)"""
+    text = str(text or "")
+    if ENV.get("LOG_TEXT") == "1":
+        return text[:80]
+    if text.startswith("/"):
+        return text.split()[0][:30]  # команда — без того, что после неё
+    return f"сообщение, {len(text)} зн."
 
 
 # ---------- HTTP ----------
@@ -4049,7 +4080,7 @@ def second_opinion(chat, mid, question, sources, answer, kb=None, speak=False, s
         v = json.loads(r.get("content") or "{}")
     except Exception as e:
         log("второе мнение: проверка не удалась —", e)
-    log("второе мнение:", jm, (v or {}).get("verdict"), "числа:", flagged, (v or {}).get("note", "")[:120], f"{time.time() - t:.1f} с")
+    log("второе мнение:", jm, (v or {}).get("verdict"), "числа:", flagged, "заметка:", len((v or {}).get("note", "")), "зн.", f"{time.time() - t:.1f} с")
     # проверка — за кулисами: человеку только когда в ответе цифры, которых нет в документах, и вторая модель их не подтвердила
     if not flagged or (v and v.get("verdict") == "верно" and not v.get("invented")):
         return
@@ -5634,7 +5665,7 @@ def wants_image(t):
     try:  # спорно — спросить модель одним словом
         ans = (ollama_chat([{"role": "system", "content": INTENT_SYSTEM}, {"role": "user", "content": t}],
                            temperature=0, num_predict=3).get("content") or "").lower()
-        log("намерение:", ans.strip(), "|", t[:60])
+        log("намерение:", ans.strip(), "|", said(t))
         return "draw" in ans
     except Exception as e:
         log("намерение не определил:", e)
@@ -6199,7 +6230,7 @@ def stt_clean(text):
     echo = {"разговор", "с", "тиберий", "тиберием", "тиберия", "пётр", "петр"} | set(re.findall(r"[а-яёa-z]+", NAME.lower()))
     if not words or set(words) <= echo or STT_JUNK.match(text.strip()):
         if text:
-            log("голос: отбросил пустую фразу —", text[:60])
+            log("голос: отбросил пустую фразу —", said(text))
         return ""
     return text
 
@@ -6429,7 +6460,7 @@ def voice_in(msg, chat):
         log("голос: не распознал", e)
         send(chat, f"Не смог разобрать голосовое: {e}")
         return ""
-    log("голос: распознал за", round(time.time() - t0, 1), "c:", text[:80])
+    log("голос: распознал за", round(time.time() - t0, 1), "c:", said(text))
     send(chat, f"🎤 {text}" if text else "🎤 Ничего не расслышал.")
     return text
 
@@ -6808,13 +6839,25 @@ def diag_comfy(fix=False):
     return out
 
 
+def log_tail(nbytes):
+    """последние nbytes журнала строками; если bot.log только что повернулся — с хвостом bot.log.1"""
+    data = b""
+    for p in (LOG, LOG + ".1"):
+        try:
+            with open(p, "rb") as f:
+                f.seek(max(0, os.path.getsize(p) - (nbytes - len(data))))
+                data = f.read() + data
+        except OSError:
+            continue
+        if len(data) >= nbytes:
+            break
+    return data.decode("utf-8", "replace").splitlines()
+
+
 def recent_errors(hours=24):
     """→ (сколько ошибок за N часов, последняя строка последней ошибки)"""
-    try:
-        with open(LOG, "rb") as f:
-            f.seek(max(0, os.path.getsize(LOG) - 2_000_000))
-            lines = f.read().decode("utf-8", "replace").splitlines()
-    except Exception:
+    lines = log_tail(2_000_000)
+    if not lines:
         return 0, ""
     since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - hours * 3600))
     n, last, in_err = 0, "", False
@@ -6935,6 +6978,9 @@ def self_check(fix=True, comfy=True):
     if APP and APP.url():
         age = time.time() - APP.LINK["ok"]
         line(age < 120, "приложение: " + ("связь с сервером есть" if age < 120 else f"нет связи с сервером {int(age // 60)} мин"))
+    if ENV.get("APP_LAN") == "1":  # приложение слушает всю сеть, а не только этот компьютер
+        line(None, "приложение открыто для всей локальной сети (APP_LAN=1): страницу входа видит любой в этой сети, "
+                   "и связь там без шифрования. В своей сети это нормально; в чужой (кафе, общий Wi‑Fi площадки) лучше выключить")
     if ENV.get("TUNNEL_SERVER"):
         try:
             h = json.loads(NOPROXY.open(ENV.get("TUNNEL_SERVER", "").replace("/tiberius-tunnel", "/api/health"), timeout=10).read())
@@ -6970,6 +7016,14 @@ def self_check(fix=True, comfy=True):
             bad.append(f"мало места на диске: {gb:.0f} ГБ")
     except Exception:
         pass
+    age = data_backup_age()
+    if age is None:
+        line(None, "резервной копии данных ещё нет — сделаю в течение 10 минут")
+    else:
+        days = age / 86400
+        line(days < 2, "резервная копия данных: " + ("сегодня" if days < 1 else f"{int(days)} дн. назад") + f", хранится {len(data_backups())}")
+        if days >= 2:
+            bad.append(f"резервная копия данных не обновлялась {int(days)} дн. (backup/data)")
     n, last = recent_errors(24)
     line(n == 0, f"ошибок в журнале за сутки: {n}" + (f" — последняя: {last}" if last else ""))
     if n:
@@ -7039,11 +7093,8 @@ def _self_check_report(chat):
 # ---------- разбор ошибок тяжёлой моделью ----------
 def error_tail(hours=24, lines=80):
     """последние ошибки из журнала целиком (traceback) — для разбора"""
-    try:
-        with open(LOG, "rb") as f:
-            f.seek(max(0, os.path.getsize(LOG) - 1_500_000))
-            ls = f.read().decode("utf-8", "replace").splitlines()
-    except Exception:
+    ls = log_tail(1_500_000)
+    if not ls:
         return ""
     since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - hours * 3600))
     out, grab = [], False
@@ -7680,10 +7731,89 @@ def doctest_request():
         send(owner(), doctest_start(owner(), args, script))
 
 
+# ---------- резервная копия данных: раз в сутки, 14 последних, в backup/data/ГГГГ-ММ-ДД ----------
+# Код и так лежит в репозитории и на сервере обновлений; здесь — то, что есть только на этом компьютере.
+DATA_BACKUP = os.path.join(BACKUP, "data")
+DATA_KEEP = 14
+DATA_FILES = ("owner.txt", "users.json", "invites.json", "app_users.json", "knocks.json", "lang.json", "profile.json",
+              "kb_public.json", "kb_private_list.json", "kb_cards.json")
+
+
+def data_backups():
+    """→ [(дата, путь)] от старых к новым"""
+    try:
+        return sorted((d, os.path.join(DATA_BACKUP, d)) for d in os.listdir(DATA_BACKUP)
+                      if re.fullmatch(r"\d{4}-\d\d-\d\d", d) and os.path.isdir(os.path.join(DATA_BACKUP, d)))
+    except FileNotFoundError:
+        return []
+
+
+def data_backup(now=None):
+    """сцены (через sqlite backup — база может быть открыта), гости и права, разговоры, заметки → backup/data/<дата>"""
+    import sqlite3
+    stamp = time.strftime("%Y-%m-%d", time.localtime(now or time.time()))
+    dst = os.path.join(DATA_BACKUP, stamp)
+    tmp = dst + ".part"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    n = 0
+    if os.path.exists(SCENES_DB):
+        src, out = sqlite3.connect(SCENES_DB), sqlite3.connect(os.path.join(tmp, "scenes.db"))
+        try:
+            src.backup(out)
+        finally:
+            out.close()
+            src.close()
+        n += 1
+    for f in DATA_FILES:
+        if os.path.exists(os.path.join(HERE, f)):
+            shutil.copy2(os.path.join(HERE, f), tmp)
+            n += 1
+    if os.path.isdir(CONV_DIR):
+        shutil.copytree(CONV_DIR, os.path.join(tmp, "chats"))
+        n += len(os.listdir(CONV_DIR))
+    for root, _, files in os.walk(KB_DIR):
+        if KB_NOTES in files and ".git" not in root.split(os.sep):
+            rel = os.path.relpath(root, KB_DIR)
+            os.makedirs(os.path.join(tmp, "knowledge", rel), exist_ok=True)
+            shutil.copy2(os.path.join(root, KB_NOTES), os.path.join(tmp, "knowledge", rel, KB_NOTES))
+            n += 1
+    shutil.rmtree(dst, ignore_errors=True)
+    os.replace(tmp, dst)
+    for _, old in data_backups()[:-DATA_KEEP]:
+        shutil.rmtree(old, ignore_errors=True)
+    size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(dst) for f in fs)
+    log("резервная копия данных:", stamp, f"{n} файлов, {size / 1e6:.1f} МБ")
+    return dst
+
+
+def data_backup_due(now=None):
+    """копии за сегодня ещё нет"""
+    return not os.path.isdir(os.path.join(DATA_BACKUP, time.strftime("%Y-%m-%d", time.localtime(now or time.time()))))
+
+
+def data_backup_age(now=None):
+    """сколько секунд назад сделана последняя копия; None — копий нет"""
+    b = data_backups()
+    return (now or time.time()) - os.path.getmtime(b[-1][1]) if b else None
+
+
+def data_backup_tick(now=None):
+    """из фонового цикла: раз в сутки; ошибка — в журнал как ERROR (самопроверка её увидит)"""
+    if not data_backup_due(now):
+        return None
+    try:
+        return data_backup(now)
+    except Exception as e:
+        log("ERROR резервная копия данных не сделана:", repr(e)[:300])
+        return None
+
+
 def health_loop():
     """раз в 10 минут: тихо чиню, что умею, и пишу Петру, если что-то поднимал или сломалось новое"""
     time.sleep(120)
     while True:
+        data_backup_tick()
         try:
             _, fixed, bad = self_check(fix=True, comfy=False)
             now = time.time()
@@ -7749,7 +7879,7 @@ def presearch(text):
         res = web_search(text[:200])
     except Exception as e:
         res = f"Поиск не удался: {e}"
-    log("поиск заранее:", text[:60], "→", len(res), "зн.")
+    log("поиск заранее:", said(text), "→", len(res), "зн.")
     return ("ПОИСК В ИНТЕРНЕТЕ ПО ВОПРОСУ (сделан заранее):\n" + res[:7000] +
             "\n\nОтвечай по этим результатам и назови ссылки. Если они не подтверждают, что упомянутое (фильм, человек, событие, "
             "товар) вообще существует, — прямо скажи, что ничего не нашёл и не знаешь. Не придумывай сюжеты, даты, имена и цифры.")
@@ -8105,7 +8235,7 @@ def ms_build(chat, pid, mode, text, base_n=None, model=None):
             edit(chat, mid, head + "\n" + s)
         except Exception as e:
             log("мастерская: статус не обновился", e)
-    log("мастерская:", pid, mode, who, text[:80])
+    log("мастерская:", pid, mode, who, said(text))
     res = ms_make(meta, mode, text, base, model, lambda s: status(s, not s.startswith("✍️")))
     if not res["html"]:
         status("❌ " + (res["errors"][0] if res["errors"] else "не вышло"), True)
@@ -8640,7 +8770,7 @@ def handle(msg):
     if photo:
         fid = photo[-1]["file_id"]
         cap = (msg.get("caption") or "").strip()
-        log("<< фото", uid, cap[:80])
+        log("<< фото", uid, said(cap) if cap else "")
         c["photo"] = fid
         if cap and is_image_instr(cap):
             if not p["draw"]:
@@ -8658,12 +8788,12 @@ def handle(msg):
     if not text:
         send(chat, "Пока понимаю текст и фото.", main_kb(uid))
         return
-    log("<<", uid, "/github ***" if text.lower().startswith("/github") else text[:80])
+    log("<<", uid, said(text))
     low = text.lower()
     cmd = low.split()[0].split("@")[0] if low.startswith("/") else ""
     fixed = None if cmd or c["await"] in ("ms_desc", "ms_fix", "ms_bug") or lang_of(chat) == "en" else fix_layout(text)  # по-английски пишут латиницей нарочно
     if fixed:  # набрал в английской раскладке
-        log("раскладка:", text[:40], "→", fixed[:40])
+        log("раскладка: исправил", said(text))
         send(chat, f"⌨️ Похоже, раскладка была английская. Читаю как: «{fixed}»")
         text, low = fixed, fixed.lower()
 
@@ -9037,7 +9167,7 @@ def handle(msg):
                 if is_app(chat) else "\nСейчас с тобой говорят в Telegram.")
     exact = bool(msg.get("_talk")) and wants_exact(text)
     if exact:  # голосом, но просят точные данные — отвечаем точно, вслух только суть, подробности текстом
-        log("голос: точный режим —", text[:60])
+        log("голос: точный режим —", said(text))
         sysmsg += L("\nСейчас разговор голосом, но человек просит точные данные. Первые одно-два предложения — сам ответ: числа, суммы, даты, "
                    "номера и названия ровно как в источнике, ничего не округляй и не пересказывай приблизительно. Эти предложения озвучат. "
                    "Затем отдельной строкой «Подробнее:» и детали текстом — список, условия, источник в квадратных скобках. "

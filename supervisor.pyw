@@ -106,7 +106,13 @@ class Child:
 
     def run(self):
         while not self.stop:
-            out = open(os.path.join(HERE, f"{self.name}.out"), "a", encoding="utf-8")
+            outf = os.path.join(HERE, f"{self.name}.out")
+            try:  # вывод процесса (падения, traceback) — не больше 10 МБ, одна старая копия
+                if os.path.getsize(outf) > 10_000_000:
+                    os.replace(outf, outf + ".old")
+            except OSError:
+                pass
+            out = open(outf, "a", encoding="utf-8")
             try:
                 self.proc = subprocess.Popen([python(), "-u", self.script], cwd=HERE, stdout=out, stderr=subprocess.STDOUT,
                                              env={**os.environ, "PYTHONIOENCODING": "utf-8"}, creationflags=NOWIN)
