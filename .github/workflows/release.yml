@@ -38,6 +38,21 @@ jobs:
           SHA=$(cut -d' ' -f1 "$EXE.sha256")
           VER="${{ steps.v.outputs.ver }}"
           NOTES=$(awk -v v="## $VER" 'index($0, v) == 1 {f=1; next} /^## / {f=0} f' ../../CHANGES.md)
-          printf '%s\n\n**Скачать:** `%s` ниже, в Assets (Windows).\nSHA-256: `%s`\n\nСобран GitHub Actions из коммита %s этого репозитория.\nУстановщик не подписан: Windows покажет «неизвестный издатель» → «Подробнее» → «Выполнить в любом случае».\n' \
-            "$NOTES" "$EXE" "$SHA" "$GITHUB_SHA" > notes.md
-          gh release create "v$VER" "$EXE" "$EXE.sha256" --target "$GITHUB_SHA" --title "Тиберий $VER" --notes-file notes.md
+          # превью ссылки (Telegram и т. п.) берёт название выпуска и начало текста — там только что это такое,
+          # без номера версии; версия, контрольная сумма и что нового — ниже, при открытии страницы
+          {
+            echo "Свой ИИ на вашем компьютере: разговор, ответы по вашим документам, картинки и голос. Работает без облака — переписка и файлы никуда не уходят."
+            echo
+            echo "## Скачать"
+            echo "Установщик для Windows — \`$EXE\` ниже, в разделе **Assets**. Лучше всего — ПК или ноутбук с видеокартой NVIDIA; установщик сам подберёт модели под железо."
+            echo
+            echo "Установщик не подписан: Windows покажет «неизвестный издатель» → «Подробнее» → «Выполнить в любом случае»."
+            echo
+            echo "## Что нового в $VER"
+            echo "$NOTES"
+            echo
+            echo "## Для проверки"
+            echo "SHA-256: \`$SHA\`"
+            echo "Собран GitHub Actions из коммита $GITHUB_SHA этого репозитория."
+          } > notes.md
+          gh release create "v$VER" "$EXE" "$EXE.sha256" --target "$GITHUB_SHA" --title "Тиберий — свой ИИ на вашем компьютере" --notes-file notes.md

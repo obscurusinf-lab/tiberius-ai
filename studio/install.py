@@ -82,6 +82,26 @@ def run(cmd, timeout=30, **kw):
         return -1, str(e)
 
 
+PIP_NET = re.compile(r"Read ?timed out|ReadTimeoutError|ConnectTimeoutError|ConnectionError|Connection (reset|aborted|refused)|"
+                     r"HTTPSConnectionPool|IncompleteRead|ProtocolError|Temporary failure in name resolution|"
+                     r"getaddrinfo failed|SSLError|hash.{0,40}do(es)? not match", re.I)
+
+
+def pip(py, args, timeout=3600, tries=3, wait=20):
+    """pip install с запасом на плохую связь: длинный таймаут и свои повторы pip, а если сеть всё-таки оборвалась —
+    вся команда ещё раз (скачанное лежит в кэше pip и заново не качается). → (код, вывод)"""
+    cmd = [py, "-m", "pip", "install", "--timeout", "60", "--retries", "10", "--disable-pip-version-check"] + list(args)
+    for n in range(1, tries + 1):
+        c, o = run(cmd, timeout=timeout)
+        if not c or n == tries or not PIP_NET.search(o or ""):
+            if c and PIP_NET.search(o or ""):
+                o = ("связь с сервером пакетов Python (pypi.org) рвётся — проверь интернет и запусти установку ещё раз, "
+                     "скачанное заново не качается. Подробности: " + o[-400:])
+            return c, o
+        say(f"    связь оборвалась, повтор {n}/{tries - 1} через {wait} с")
+        time.sleep(wait)
+
+
 def gb(n):
     return round(n / 1024 ** 3, 1)
 
@@ -739,10 +759,10 @@ def install_voice_server(plan, p, m, dry):
         c, o = run([py, "-c", "import torch, transformers, soundfile; print(torch.__version__, transformers.__version__)"], timeout=180)
         if c:
             say("    ставлю torch (~3 ГБ)…")
-            c, o = run([py, "-m", "pip", "install", "-q", "torch"] + (["--index-url", TORCH_CUDA] if nvidia else []), timeout=3600)
+            c, o = pip(py, ["-q", "torch"] + (["--index-url", TORCH_CUDA] if nvidia else []))
             if c:
                 raise RuntimeError("torch не встал: " + o[-600:])
-            c, o = run([py, "-m", "pip", "install", "-q", "transformers>=4.57", "soundfile", "numpy", "sentencepiece", "protobuf"], timeout=1800)
+            c, o = pip(py, ["-q", "transformers>=4.57", "soundfile", "numpy", "sentencepiece", "protobuf"], timeout=1800)
             if c:
                 raise RuntimeError("transformers не встал: " + o[-600:])
         else:
@@ -791,12 +811,11 @@ def install_comfy(plan, p, dry):
     c, o = run([py, "-c", "import torch;print(torch.__version__)"], timeout=120)
     if c:
         say("    ставлю torch (~3 ГБ)…")
-        cmd = [py, "-m", "pip", "install", "torch", "torchvision", "torchaudio"] + (["--index-url", TORCH_CUDA] if nvidia else [])
-        c, o = run(cmd, timeout=3600)
+        c, o = pip(py, ["torch", "torchvision", "torchaudio"] + (["--index-url", TORCH_CUDA] if nvidia else []))
         if c:
             raise RuntimeError("torch не встал: " + o[-600:])
     say("    ставлю зависимости ComfyUI…")
-    c, o = run([py, "-m", "pip", "install", "-r", os.path.join(cdir, "requirements.txt")], timeout=3600)
+    c, o = pip(py, ["-r", os.path.join(cdir, "requirements.txt")])
     if c:
         raise RuntimeError("зависимости ComfyUI не встали: " + o[-600:])
 
@@ -883,7 +902,7 @@ def install_code(plan, dry):
             c, o = run([PYEXE, "-m", "venv", os.path.join(dst, ".venv")], timeout=300)
             if c:
                 raise RuntimeError("не создалось окружение: " + o[-400:])
-        c, o = run([py, "-m", "pip", "install", "-q", "pillow", "pypdf", "fpdf2"], timeout=600)
+        c, o = pip(py, ["-q", "pillow", "pypdf", "fpdf2"], timeout=600)
         say("    Pillow, pypdf, fpdf2 (страницы PDF и выгрузка в PDF): " + ("ок" if c == 0 else o[-300:]))
 
 

@@ -35,6 +35,7 @@ echo "== мозг Qwen4 (llama.cpp): перевод запросов, откат
 echo "== приборы: скорость ответов из цифр серверов, железо, /stats"; python3 statstest.py | grep -v "^OK"
 echo "== туннель: только разрешённые команды Ollama"; python3 tunneltest.py | grep -v "^OK"
 echo "== гонки: файлы пользователей под замком, замок видеокарты с таймаутом"; python3 racetest.py | grep -v "^OK"
+echo "== установщик: pip переживает обрыв связи"; python3 piptest.py | grep -v "^OK"
 echo "== резервная копия данных, поворот журнала, текст сообщений не в журнале"; python3 backuptest.py | grep -v "^OK"
 echo "== режимы мастера: кто ты"; python3 modetest.py | grep -v "^OK"
 if [ -f ../tools/agent_guard.py ]; then echo "== агенты: охрана, подпись, откат"; python3 agenttest.py | grep -v "^OK"; fi
