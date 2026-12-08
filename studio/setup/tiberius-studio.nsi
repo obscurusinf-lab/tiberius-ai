@@ -5,7 +5,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel user
 
 !define NAME "Tiberius"
-!define VERSION "1.4.86"
+!define VERSION "1.4.87"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiberiusStudio"
 !ifndef PAYLOAD
   !define PAYLOAD "payload"

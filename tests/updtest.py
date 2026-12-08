@@ -221,5 +221,8 @@ finally:
     if env_bak is not None:
         open(os.path.join(MG, ".env"), "w", encoding="utf-8").write(env_bak)
 
+_cv = re.search(r'^CODE_VERSION = "([\d.]+)"', open(os.path.join(ROOT, "bot.py"), encoding="utf-8").read(), re.M).group(1)
+_nv = re.search(r'!define VERSION "([\d.]+)"', open(os.path.join(ROOT, "studio", "setup", "tiberius-studio.nsi"), encoding="utf-8").read()).group(1)
+check("версия установщика (.nsi) = CODE_VERSION — иначе Tiberius-Setup-<старая>.exe", _cv == _nv, f"{_nv} != {_cv}")
 print("ОБНОВЛЕНИЯ ПО СОГЛАСИЮ: провалов", len(PROB), PROB)
 os._exit(1 if PROB else 0)

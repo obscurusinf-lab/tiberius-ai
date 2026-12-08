@@ -69,6 +69,9 @@ def publish(a):
     if f'UPDATE_PUBKEY = "{pub}"' not in src:
         raise SystemExit(f"ключ не совпадает с UPDATE_PUBKEY в bot.py — клиенты отвергнут выпуск. Публичный этого ключа: {pub}")
     ver = code_version()
+    nsi = re.search(r'!define VERSION "([\d.]+)"', open(os.path.join(HERE, "setup", "tiberius-studio.nsi"), encoding="utf-8").read())
+    if nsi and nsi.group(1) != ver:
+        raise SystemExit(f"studio/setup/tiberius-studio.nsi: VERSION {nsi.group(1)}, а CODE_VERSION {ver} — подними обе")
     out = os.path.abspath(a.out)
     vdir = os.path.join(out, "v", ver)
     if os.path.exists(os.path.join(out, "manifest.json")):
