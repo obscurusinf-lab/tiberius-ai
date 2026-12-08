@@ -10,8 +10,8 @@ for q in ["Какое обеспечение заявки по аукциону 
           "Какой гарантийный срок по типовому контракту 398/пр?", "Какие стены у здания в Мичуринске?"]:
     t = time.time()
     msg, srcs = bot.kb_context(q)
-    ans = bot.chat_answer([{"role": "system", "content": "Ты Тиберий, отвечай коротко по документам."}, {"role": "system", "content": msg},
-                           {"role": "user", "content": q}], False, False) if msg else "—"
+    ans = bot.chat_answer(bot.chat_messages("Ты Тиберий, отвечай коротко по документам.",
+                                            [{"role": "user", "content": q}], msg), False, False) if msg else "—"
     cites = bot.kb_cite(ans, srcs)
     block, rows = bot.cite_block(cites) if cites else ("(цитаты не нашлось)", [])
     L.append(f"### {q}\n{ans.strip()}\n\n{block}\n\nкнопки: {[r[0][0] for r in rows]} · {time.time() - t:.1f} с")

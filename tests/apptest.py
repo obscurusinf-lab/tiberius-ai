@@ -58,6 +58,28 @@ check("me владельца", s == 200 and me.get("owner") is True, me)
 s, meg = req("api/me", tok=TG)
 check("me гостя — не админ", s == 200 and meg.get("owner") is False, meg)
 check("у гостя нет «Доступ»/«Мастерская» в меню", not any(("Доступ" in b or "Мастерск" in b) for r in meg.get("menu", []) for b in r), meg.get("menu"))
+check("без STUDIO пункт разбора в меню", me.get("work") is True, me)
+_studio = B.STUDIO
+B.STUDIO = True
+s, me_s = req("api/me", tok=TO)
+check("студия: пункт «Разбор сценария» скрыт", s == 200 and me_s.get("work") is False, me_s)
+s, wj = req("api/work/projects", tok=TO)
+check("студия: окно разбора не открывается", s == 403, (s, wj))
+s, sj = req("api/scene?id=x", tok=TO)
+check("студия: панель сцены закрыта", s == 403, (s, sj))
+s, page = req("work.html", tok=TO, raw=True)
+check("студия: страница разбора не отдаётся", s == 404, s)
+_pf = os.path.join(D, "profile.json")
+open(_pf, "w", encoding="utf-8").write(json.dumps({"modules": {"scenes": True}}))
+s, me_on = req("api/me", tok=TO)
+check("студия: явное включение — пункт виден", s == 200 and me_on.get("work") is True, me_on)
+s, wj = req("api/work/projects", tok=TO)
+check("студия с явным включением: окно отвечает", s == 200 and "projects" in wj, (s, wj))
+os.remove(_pf)
+B.profile()
+B.STUDIO = _studio
+s, me_p = req("api/me", tok=TO)
+check("без STUDIO пункт разбора снова в меню", s == 200 and me_p.get("work") is True, me_p)
 
 
 def events(tok, after=0, want=None, t=25):
@@ -558,6 +580,11 @@ with sync_playwright() as P:
                 pg.click("#sheetStats"); pg.wait_for_timeout(1200)
                 check(f"веб {name}: приборы открылись, замеров пока нет", pg.is_visible("#pribory") and "Замеров пока нет" in pg.inner_text("#prbBody"), pg.inner_text("#prbBody")[:200])
                 check(f"веб {name}: видеокарта и память на экране", "RTX 5070 Ti Laptop GPU" in pg.inner_text("#prbBody") and "11.6 / 11.9" in pg.inner_text("#prbBody"))
+                check(f"веб {name}: рисовалка — состояние и причина", "рисовалка (comfyui)" in pg.inner_text("#prbBody").lower() and "Состояние" in pg.inner_text("#prbBody"),
+                      pg.inner_text("#prbBody")[-300:])
+                pg.eval_on_selector("#prbBody", "e => { e.scrollTop = e.scrollHeight; }"); pg.wait_for_timeout(200)
+                pg.screenshot(path=f"/tmp/shots/app-{name}-pribory-comfy.png")
+                pg.eval_on_selector("#prbBody", "e => { e.scrollTop = 0; }")
                 threading.Thread(target=B.ollama_chat, args=([{"role": "user", "content": "расскажи про кота в скафандре"}],),  # ответ основной модели, как из чата
                                  kwargs={"on_text": lambda t, th: None}, daemon=True).start()
                 for _ in range(120):  # очередь чата могла быть занята прошлыми проверками
@@ -579,6 +606,52 @@ with sync_playwright() as P:
                 check(f"веб {name}: последний ответ Qwen4 — цифры и график", pg.inner_text("#prbGen") == "47.8" and pg.inner_text("#prbTtft") == "1.4"
                       and pg.locator(".prb-chart circle").count() == len(B.STATS.history()), (pg.inner_text("#prbGen"), pg.locator(".prb-chart circle").count()))
                 pg.screenshot(path=f"/tmp/shots/app-{name}-pribory.png")
+                # окно едет за шапку (мышь на столе, палец на телефоне), кнопки не тащат, за край не уезжает
+                _vw, _vh = pg.viewport_size["width"], pg.viewport_size["height"]
+                _home = pg.locator("#pribory .fl-in").bounding_box()
+                def _slide(x0, y0, x1, y1, touch):
+                    if not touch:
+                        pg.mouse.move(x0, y0); pg.mouse.down()
+                        pg.mouse.move(x1, y1, steps=12); pg.mouse.up()
+                        return
+                    s = pg.context.new_cdp_session(pg)
+                    s.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x0, "y": y0, "id": 1}]})
+                    for i in range(1, 11):
+                        s.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x0 + (x1 - x0) * i / 10, "y": y0 + (y1 - y0) * i / 10, "id": 1}]})
+                    s.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [{"x": x1, "y": y1, "id": 1}]})
+                _touch = name == "phone"
+                _rb = pg.locator("#prbR").bounding_box()
+                _slide(_rb["x"] + _rb["width"] / 2, _rb["y"] + _rb["height"] / 2, _rb["x"] + _rb["width"] / 2 + 90, _rb["y"] + _rb["height"] / 2 + 50, _touch)
+                pg.wait_for_timeout(80)
+                _still = pg.locator("#pribory .fl-in").bounding_box()
+                check(f"веб {name}: ↻ не тащит окно", abs(_still["x"] - _home["x"]) < 2 and abs(_still["y"] - _home["y"]) < 2, (_home, _still))
+                _hb = pg.locator("#pribory .fl-head").bounding_box()
+                _hx, _hy = _hb["x"] + 28, _hb["y"] + _hb["height"] / 2
+                _slide(_hx, _hy, _hx + 420, _hy + 320, _touch)
+                pg.wait_for_timeout(80)
+                _moved = pg.locator("#pribory .fl-in").bounding_box()
+                _inside = lambda b: b["x"] >= -1 and b["y"] >= -1 and b["x"] + b["width"] <= _vw + 1 and b["y"] + b["height"] <= _vh + 1
+                check(f"веб {name}: окно сдвинулось за шапку", abs(_moved["x"] - _home["x"]) > 4 or abs(_moved["y"] - _home["y"]) > 4, (_home, _moved))
+                check(f"веб {name}: после сдвига окно внутри экрана", _inside(_moved), _moved)
+                check(f"веб {name}: упёрлось в правый и нижний край, не дальше",
+                      abs(_moved["x"] + _moved["width"] - _vw) <= 2 and abs(_moved["y"] + _moved["height"] - _vh) <= 2, _moved)
+                if name == "desk":
+                    check(f"веб {name}: на широком экране шапка уезжает заметно вбок", _moved["x"] - _home["x"] > 40, (_home, _moved))
+                pg.screenshot(path=f"/tmp/shots/app-{name}-pribory-drag.png")
+                _hb = pg.locator("#pribory .fl-head").bounding_box()
+                _hx, _hy = _hb["x"] + 28, _hb["y"] + _hb["height"] / 2
+                _slide(_hx, _hy, _hx - 2000, _hy - 2000, _touch)
+                pg.wait_for_timeout(80)
+                _corner = pg.locator("#pribory .fl-in").bounding_box()
+                check(f"веб {name}: к левому верхнему краю и не за него", _inside(_corner) and _corner["x"] <= 1 and _corner["y"] <= 1, _corner)
+                pg.click("#prbR"); pg.wait_for_timeout(400)
+                _held = pg.locator("#pribory .fl-in").bounding_box()
+                check(f"веб {name}: ↻ после перетаскивания обновляет и не возвращает окно",
+                      pg.inner_text("#prbGen") == "47.8" and abs(_held["x"] - _corner["x"]) < 2 and abs(_held["y"] - _corner["y"]) < 2,
+                      (pg.inner_text("#prbGen"), _corner, _held))
+                check(f"веб {name}: цифры и график после перетаскивания те же",
+                      pg.inner_text("#prbGen") == "47.8" and pg.locator(".prb-chart circle").count() == len(B.STATS.history()))
+                print(f"приборы {name}: {_home['x']:.0f},{_home['y']:.0f} {_home['width']:.0f}×{_home['height']:.0f} → {_moved['x']:.0f},{_moved['y']:.0f} → угол {_corner['x']:.0f},{_corner['y']:.0f}")
                 pg.click("#prbCardBtn"); pg.wait_for_timeout(2500)
                 _src = pg.get_attribute("#prbCardImg", "src") or ""
                 _png = base64.b64decode(_src.split(",", 1)[1]) if _src.startswith("data:image/png;base64,") else b""
@@ -589,6 +662,15 @@ with sync_playwright() as P:
                 check(f"веб {name}: «Скачать PNG» — та же картинка", pg.get_attribute("#prbDl", "href") == _src and pg.get_attribute("#prbDl", "download") == "tiberius-pribory.png")
                 pg.click("#prbCardX"); pg.click("#prbX"); pg.wait_for_timeout(300)
                 check(f"веб {name}: приборы закрылись", not pg.is_visible("#pribory"))
+                pg.click("#menuBtn"); pg.wait_for_timeout(400)
+                pg.click("#sheetStats"); pg.wait_for_timeout(700)
+                _again = pg.locator("#pribory .fl-in").bounding_box()
+                check(f"веб {name}: снова открылись там же",
+                      abs(_again["x"] - _home["x"]) < 2 and abs(_again["y"] - _home["y"]) < 2
+                      and abs(_again["width"] - _home["width"]) < 2 and abs(_again["height"] - _home["height"]) < 2,
+                      (_home, _again))
+                pg.click("#prbX"); pg.wait_for_timeout(200)
+                check(f"веб {name}: ✕ после перетаскивания закрывает", not pg.is_visible("#pribory"))
             if name == "phone":  # голосовой режим: шар открылся и слушает, ответ звучит, потом снова слушает
                 check("веб: шар спрятан (TALK_UI выключен)", not pg.is_visible("#talkBtn"))
                 pg.evaluate("document.getElementById('talkBtn').hidden = false")  # код шара оставлен — проверяем, что он жив

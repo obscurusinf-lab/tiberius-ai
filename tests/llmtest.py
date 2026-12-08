@@ -72,7 +72,10 @@ class Llama(H):
         if self.path == "/health":
             return self.out({"status": "ok"} if LL["health"] == 200 else {"error": "loading"}, LL["health"])
         if self.path == "/props":
-            return self.out({"modalities": {"vision": bool(LL.get("vision"))}})
+            body = {"modalities": {"vision": bool(LL.get("vision"))}}
+            if LL.get("model_path"):
+                body["model_path"] = LL["model_path"]
+            return self.out(body)
         self.out({}, 404)
 
     def do_POST(self):
@@ -851,6 +854,175 @@ LL["health"] = 503
 txt, kb = B.settings_view()
 check("настройки: сервер не отвечает → показывается Ollama-модель, как раньше (авто)", "Модель: gemma4:12b (авто)" in txt and "🧠 Модель: gemma4:12b" in json.dumps(kb, ensure_ascii=False), txt[:80])
 LL["health"] = 200
+
+# 15. вторая модель (без цензуры): кнопки нет и команда запуска прежняя, пока файла нет;
+# с файлом — кнопка у хозяина, при старте его модель, семье обычная, без прыжков и не посреди ответа
+check("без файла: второй модели нет, в настройках нет кнопки, команда запуска не подменяет -m",
+      B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False)
+      and B.llama_server_cfg(None)[1] is None and B.llama_server_cfg(None)[0]["model"] == ""
+      and B.llama_server_cfg("uncensored")[0]["model"] == "")
+open(os.path.join(T, "owner.txt"), "w").write("1001\n")
+cfg0, _ = B.llama_server_cfg(None)
+default_gguf = LS.model_path(cfg0)
+os.makedirs(os.path.dirname(default_gguf), exist_ok=True)
+open(default_gguf, "wb").close()
+unc = B.uncensored_path()
+os.makedirs(os.path.dirname(unc), exist_ok=True)
+open(unc, "wb").close()
+check("файл на месте, не STUDIO, llamacpp → вторая модель включена, хозяину по умолчанию без цензуры",
+      B.uncensored_on() is True and B.brain_pref() == "uncensored")
+B.BRAIN["loaded"] = None
+LL["health"] = 503
+LL["model_path"] = unc.replace("\\", "/")
+check("уже запущенный сервер: /props model_path узнаёт модель без цензуры", B.llama_loaded() == "uncensored")
+B.BRAIN["loaded"] = None
+LL["model_path"] = default_gguf
+check("уже запущенный сервер: другой model_path — обычная модель", B.llama_loaded() == "normal")
+LL["model_path"] = ""
+B.BRAIN["loaded"] = None
+# запуск: сервер лежит, оба файла есть, llama.cpp подменён
+started = []
+_find, _start = LS.find_server, LS.start_server
+LS.find_server = lambda cfg: "/x/llama-server"
+
+def _fake_start(cfg, exe, log_path=None):
+    started.append(cfg.get("model") or "")
+    LL["health"] = 200
+
+    class P:
+        def poll(self):
+            return None
+    return P()
+
+
+LS.start_server = _fake_start
+B.LLAMA["fail"] = 0
+B.BRAIN["loaded"] = None
+B.BRAIN["pref"] = "uncensored"
+ok = B.llama_start(wait=5)
+check("старт без явной модели: файл есть и выбор хозяина без цензуры → в команду её путь",
+      ok is True and started == [unc] and B.BRAIN["loaded"] == "uncensored", started)
+LL["health"] = 503
+B.BRAIN["loaded"] = None
+B.LLAMA["fail"] = 0
+ok = B.llama_start(wait=5, mode="normal")
+check("старт mode=normal → обычный файл (LLAMA_MODEL пуст, не путь без цензуры)",
+      ok is True and started[-1] == "" and B.BRAIN["loaded"] == "normal", started)
+LS.find_server, LS.start_server = _find, _start
+LL["health"] = 200
+# кнопка
+B.BRAIN["loaded"] = "uncensored"
+kb15 = json.dumps(B.settings_view()[1], ensure_ascii=False)
+check("настройки: кнопка «Модель: без цензуры», пока загружена она",
+      "Модель: без цензуры" in kb15 and "set:brain" in kb15)
+B.STUDIO = True
+check("STUDIO=1 даже с файлом: кнопки нет и вторая модель выключена",
+      B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False))
+B.STUDIO = False
+B.LLM_ENGINE = "ollama"
+check("движок ollama даже с файлом: кнопки нет", B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False))
+B.LLM_ENGINE = "llamacpp"
+# кому какая модель. brain_switch подменён — сервер не перезапускаем
+switched = []
+
+def _sw(mode, wait=False, chat=None):
+    switched.append((mode, wait))
+    B.BRAIN["loaded"] = mode
+    return True
+
+
+B.brain_switch = _sw
+B.is_admin = lambda uid: uid in B.owners()  # раньше в этом файле is_admin подменён на «все хозяева»
+B.ENV["LLAMA_SWITCH_QUIET"] = "900"
+B.BRAIN.update(owner_at=0.0, other_at=0.0, hold_until=0.0, busy=0, switching=False, note=None, pref="uncensored", loaded="normal")
+B.brain_prepare(1001)
+check("хозяин, давно никто другой не писал, загружена обычная → переключение на без цензуры", switched == [("uncensored", False)], switched)
+switched.clear()
+B.BRAIN["loaded"] = "uncensored"
+B.BRAIN["other_at"] = time.time()
+B.brain_prepare(2002)
+check("не хозяин, пока хозяин писал только что → модель не прыгает (остаётся без цензуры)", switched == [], switched)
+switched.clear()
+B.BRAIN["owner_at"] = 0.0
+B.BRAIN["other_at"] = 0.0
+B.BRAIN["loaded"] = "uncensored"
+B.brain_prepare(2002)
+check("не хозяин и хозяин давно молчит → обычная модель", switched == [("normal", False)], switched)
+switched.clear()
+B.BRAIN["loaded"] = "normal"
+B.BRAIN["other_at"] = time.time()
+B.BRAIN["owner_at"] = 0.0
+B.brain_prepare(1001)
+check("хозяин, пока недавно писал не хозяин → не переключаем на без цензуры", switched == [], switched)
+switched.clear()
+B.BRAIN["other_at"] = 0.0
+B.BRAIN["busy"] = 1
+B.brain_prepare(1001)
+check("посреди ответа (busy) модель не перезапускаем", switched == [], switched)
+B.BRAIN["busy"] = 0
+switched.clear()
+B.brain_prepare(None)
+check("фон без человека сервер не переключает", switched == [], switched)
+# кнопка: ждёт конца ответа и меняет выбор
+sent15 = []
+B.send = lambda *a, **k: sent15.append(a)
+B.BRAIN["loaded"] = "uncensored"
+B.brain_pref()  # кэш
+switched.clear()
+
+def _sw_fail(mode, wait=False, chat=None):
+    switched.append((mode, wait, chat))
+    return False
+
+
+B.brain_switch = _sw_fail
+B.brain_toggle(1001)
+time.sleep(0.4)
+check("кнопка с без цензуры просит обычную и ждёт конец ответа; не вышло — выбор возвращается",
+      switched and switched[0][0] == "normal" and switched[0][1] is True and B.brain_pref() == "uncensored"
+      and any("Не переключил" in str(a) for a in sent15), (switched, B.brain_pref(), sent15))
+sent15.clear()
+switched.clear()
+B.brain_switch = _sw
+B.BRAIN["loaded"] = "uncensored"
+B.brain_toggle(1001)
+time.sleep(0.4)
+kb15 = json.dumps(B.settings_view()[1], ensure_ascii=False)
+check("кнопка переключила на обычную: выбор сохранён, на кнопке «Модель: обычная»",
+      B.brain_pref() == "normal" and switched and switched[0][:2] == ("normal", True) and "Модель: обычная" in kb15 and "set:brain" in kb15,
+      (B.brain_pref(), switched, kb15))
+# тишина 0 — следующий чужой ход снова просит свою модель (выбор хозяина при этом остаётся «обычная», обоим нужна обычная)
+B.ENV["LLAMA_SWITCH_QUIET"] = "0"
+B.BRAIN["hold_until"] = 0
+switched.clear()
+B.BRAIN["loaded"] = "uncensored"
+B.brain_prepare(2002)
+check("тишина 0 и загружена чужая модель → не хозяин сразу просит обычную", switched == [("normal", False)], switched)
+# файл убрали — снова как раньше
+os.remove(unc)
+B.BRAIN["pref"] = None
+B.BRAIN["loaded"] = None
+check("файл убран: кнопки нет, поведение прежнее (модель в команде не подменяется)",
+      B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False)
+      and B.llama_server_cfg(None)[0]["model"] == "")
+# ответ не уходит, пока идёт переключение
+B.BRAIN["switching"] = True
+B.BRAIN["busy"] = 0
+
+def _clear_switch():
+    time.sleep(0.3)
+    with B.BRAIN_CV:
+        B.BRAIN["switching"] = False
+        B.BRAIN_CV.notify_all()
+
+
+threading.Thread(target=_clear_switch, daemon=True).start()
+LL["bodies"].clear()
+t_sw = time.time()
+B.llama_chat([{"role": "user", "content": "x"}])
+check("llama_chat ждёт конца переключения и не оставляет busy",
+      time.time() - t_sw >= 0.2 and B.BRAIN["busy"] == 0 and B.BRAIN["switching"] is False and len(LL["bodies"]) == 1)
+B.ENV.pop("LLAMA_SWITCH_QUIET", None)
 
 print("МОЗГ QWEN4 (llama.cpp): провалов", len(PROB), PROB)
 os._exit(1 if PROB else 0)

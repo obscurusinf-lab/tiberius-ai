@@ -30,9 +30,16 @@ if [ -f ../tools/scrub.py ]; then echo "== чистка: имена и выпу�
 echo "== обновления только по согласию"; python3 updtest.py | grep -v "^OK" | grep -v "^---\|^    /\|^$"
 echo "== сообщить об ошибке"; python3 issuetest.py | grep -v "^OK"
 echo "== распознавание: GigaAM и откат на Whisper"; python3 stttest.py | grep -v "^OK"
+echo "== whisper: не висит в памяти, поднимается на записи, выгружается после простоя"; python3 whispertest.py | grep -v "^OK"
 echo "== переключатель голоса: .env, установка, .bat"; python3 sttswitchtest.py | grep -v "^OK"
 echo "== мозг Qwen4 (llama.cpp): перевод запросов, откат на Gemma, переключатель"; python3 llmtest.py | grep -v "^OK"
+C=$(mktemp -d); cp -r "$T"/. "$C"/
+echo "== кэш префикса: выдержка базы и поиск не в начале запроса"; python3 cachetest.py "$C" | grep -v "^OK"
+HND=$(mktemp -d); cp -r "$T"/. "$HND"/
+echo "== руки: песочница, подтверждение, только хозяин"; python3 handstest.py "$HND"
 echo "== приборы: скорость ответов из цифр серверов, железо, /stats"; python3 statstest.py | grep -v "^OK"
+echo "== рисовалка: почему ComfyUI не работает, кнопка запуска, COMFY_AT_BOOT"; python3 comfytest.py | grep -v "^OK"
+echo "== режим тишины: закрывает и llama-server с Qwen4"; python3 quiettest.py | grep -v "^OK"
 echo "== туннель: только разрешённые команды Ollama"; python3 tunneltest.py | grep -v "^OK"
 echo "== гонки: файлы пользователей под замком, замок видеокарты с таймаутом"; python3 racetest.py | grep -v "^OK"
 echo "== установщик: pip переживает обрыв связи"; python3 piptest.py | grep -v "^OK"

@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук автора (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.86"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.87"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений автора; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -409,9 +409,18 @@ def lang_set(uid, lang):
 
 
 def lang_of(chat=None):
-    """язык собеседника: выбор /lang → язык Telegram (только у новых людей) → LANG из .env"""
+    """язык собеседника: выбор /lang → язык Telegram (только у новых людей) → LANG из .env.
+    Окно программы на этот ответ встроенного чата может попросить английский (CUR.win_lang):
+    lang.json не меняется, Telegram остаётся на /lang."""
     if chat is None:
         chat = getattr(CUR, "chat", None)
+    if getattr(CUR, "win_lang", "") == "en":
+        cur = str(getattr(CUR, "chat", "") or "")
+        if cur.startswith("app:"):
+            uid = cur.split(":", 1)[1]
+            asked = "" if chat is None else str(chat)
+            if asked in ("", cur, uid, "app:" + uid):
+                return "en"
     if chat is None:
         return LANG
     key = str(chat)
@@ -892,7 +901,7 @@ def _ollama_once(body):
 
 def one_system(messages):
     """все системные сообщения из начала — в одно. Шаблон Qwen 27B («Подумать глубже») не принимает второе системное
-    (инструкция + выдержки из базы) и отвечает ошибкой 500 — то есть с базой знаний глубокий ответ не работал"""
+    и отвечает ошибкой 500. Выдержки из базы сюда больше не кладём: склейка каждый ход меняла бы префикс (chat_messages)"""
     head = []
     for m in messages:
         if m.get("role") != "system" or m.get("images"):
@@ -903,8 +912,24 @@ def one_system(messages):
     return [{"role": "system", "content": "\n\n".join(m["content"] for m in head)}] + messages[len(head):]
 
 
+def chat_messages(sysmsg, history, tail=None):
+    """запрос к модели. Системная подсказка и история — общий префикс: его кэшируют llama.cpp и Strata между ходами.
+    Выдержка из базы и поиск заранее каждый ход другие. Вторым системным сообщением они попадали в one_system и
+    склеивались с подсказкой — префикс разъезжался, и движок заново читал всю историю. Теперь тот же текст идёт
+    отдельным сообщением после истории и в сам разговор не пишется. Роль user, не system: шаблон Qwen не принимает
+    системное не в начале, а one_system как раз склеил бы ведущие системные обратно в префикс"""
+    msgs = [{"role": "system", "content": sysmsg}] + list(history)
+    if tail:
+        msgs.append({"role": "user", "content": tail})
+    return msgs
+
+
 # ---------- llama-server (Qwen4 через llama.cpp): тот же ответ, что у Ollama ----------
 LLAMA = {"proc": None, "fail": 0.0, "starting": False, "told": 0.0, "fb": 0, "lock": threading.Lock()}
+# Вторая модель (без цензуры) — только личный Тиберий и только если файл лежит на месте. В 12 ГБ обе сразу не влезают.
+BRAIN_CV = threading.Condition()
+BRAIN = {"pref": None, "loaded": None, "owner_at": 0.0, "other_at": 0.0, "busy": 0, "switching": False, "hold_until": 0.0, "note": None}
+UNCENSORED_NAME = "Qwen4-35B-A3B-Uncensored-AD-IQ3_S.gguf"
 
 
 def llama_ok():
@@ -1043,13 +1068,22 @@ def _llama_stream(body, on_text):
 
 
 def llama_chat(messages, think=False, tools=None, temperature=0.5, num_predict=None, on_text=None, fmt=None):
-    body = llama_body(messages, think, tools, temperature, num_predict, fmt, stream=bool(on_text))
-    if on_text:
-        return _llama_stream(body, on_text)
-    t0 = time.time()
-    j = http_json(LOCAL, f"{LLAMA_URL}/v1/chat/completions", body, timeout=900)
-    _stat("llama.cpp", j, t0, None, body)
-    return llama_msg((j.get("choices") or [{}])[0].get("message") or {})
+    with BRAIN_CV:  # переключение модели ждёт конца этого ответа и само не пускает новый, пока сервер перезапускается
+        while BRAIN["switching"]:
+            BRAIN_CV.wait(timeout=5)
+        BRAIN["busy"] += 1
+    try:
+        body = llama_body(messages, think, tools, temperature, num_predict, fmt, stream=bool(on_text))
+        if on_text:
+            return _llama_stream(body, on_text)
+        t0 = time.time()
+        j = http_json(LOCAL, f"{LLAMA_URL}/v1/chat/completions", body, timeout=900)
+        _stat("llama.cpp", j, t0, None, body)
+        return llama_msg((j.get("choices") or [{}])[0].get("message") or {})
+    finally:
+        with BRAIN_CV:
+            BRAIN["busy"] = max(0, BRAIN["busy"] - 1)
+            BRAIN_CV.notify_all()
 
 
 def llama_route(model, messages):
@@ -1172,18 +1206,113 @@ def ollama_free_llms():
         return []
 
 
-def llama_start(wait=600):
-    """поднять llama-server (команда — из llm_switch.py) и ждать готовности. → True, если отвечает"""
+def uncensored_path():
+    """файл модели без цензуры рядом с ботом. На ноуте автора это llm/models/uncensored/…gguf; в репозиторий файл не кладётся"""
+    return os.path.join(HERE, "llm", "models", "uncensored", UNCENSORED_NAME)
+
+
+def uncensored_on():
+    """кнопка и вторая модель. Нет файла, заказчик (STUDIO) или мозг не llama.cpp — всё как раньше, обычная модель"""
+    return (not STUDIO) and LLM_ENGINE == "llamacpp" and os.path.isfile(uncensored_path())
+
+
+def _brain_quiet():
+    """сколько секунд не прыгать на другую модель, если недавно писал другой человек. 0 — переключать сразу. По умолчанию 15 минут"""
+    try:
+        return max(0, int(ENV.get("LLAMA_SWITCH_QUIET") if ENV.get("LLAMA_SWITCH_QUIET") not in (None, "") else 900))
+    except ValueError:
+        return 900
+
+
+def brain_pref():
+    """выбор хозяина: по умолчанию без цензуры. llm/brain.txt — «normal» или «uncensored» (папка llm в гит не входит)"""
+    if BRAIN["pref"] in ("normal", "uncensored"):
+        return BRAIN["pref"]
+    try:
+        v = open(os.path.join(HERE, "llm", "brain.txt"), encoding="utf-8").read().strip()
+    except OSError:
+        v = ""
+    BRAIN["pref"] = v if v in ("normal", "uncensored") else "uncensored"
+    return BRAIN["pref"]
+
+
+def brain_save(pref):
+    BRAIN["pref"] = pref if pref in ("normal", "uncensored") else "uncensored"
+    d = os.path.join(HERE, "llm")
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, "brain.txt")
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(BRAIN["pref"])
+    os.replace(tmp, p)
+
+
+def _llama_mode(mode):
+    """какую модель класть в команду запуска. None — обычный файл, как раньше, если второй модели нет"""
+    if not uncensored_on():
+        return None
+    if mode == "normal":
+        return "normal"
+    if mode == "uncensored":
+        return "uncensored"
+    return brain_pref()
+
+
+def _kick_mode():
+    """сервер лежит: хозяин и старт бота — выбор хозяина (по умолчанию без цензуры), остальные люди — обычная.
+    uid читаем здесь, в потоке сообщения: поток запуска его уже не видит"""
+    if not uncensored_on():
+        return None
+    uid = getattr(CUR, "uid", None)
+    if uid is not None and not is_admin(uid):
+        return "normal"
+    return brain_pref()
+
+
+def llama_server_cfg(mode=None):
+    """настройки llama-server. Вторая модель подставляется только когда uncensored_on(); иначе байт в байт прежняя команда"""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import llm_switch as LS
+    cfg = LS.config(ENV, HERE)
+    picked = _llama_mode(mode)
+    if picked == "uncensored":
+        cfg["model"] = uncensored_path()
+    return cfg, picked
+
+
+def llama_loaded():
+    """какая модель сейчас отвечает. Своя память после запуска, иначе model_path из /props. Не узнали — обычная, если сервер жив"""
+    if BRAIN["loaded"] in ("normal", "uncensored"):
+        return BRAIN["loaded"]
+    path = ""
+    try:
+        with LOCAL.open(f"{LLAMA_URL}/props", timeout=3) as r:
+            j = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        path = str(j.get("model_path") or "")
+    except Exception:
+        path = ""
+    if path:
+        kind = "uncensored" if os.path.basename(path) == UNCENSORED_NAME else "normal"
+        BRAIN["loaded"] = kind
+        return kind
+    return "normal" if llama_ok() else None
+
+
+def llama_start(wait=600, mode=None):
+    """поднять llama-server (команда — из llm_switch.py) и ждать готовности. → True, если отвечает.
+    mode — normal | uncensored | None. Уже живой сервер не перезапускает: это делает brain_switch"""
     if llama_ok():
         return True
     with LLAMA["lock"]:
         if llama_ok():
             return True
+        picked = None
         try:
             if HERE not in sys.path:
                 sys.path.insert(0, HERE)
             import llm_switch as LS
-            cfg = LS.config(ENV, HERE)
+            cfg, picked = llama_server_cfg(mode)
             exe = LS.find_server(cfg)
             if cfg.get("mmproj") and not LS.mmproj_path(cfg):
                 log("мозг Qwen4: LLAMA_MMPROJ указан, но файла нет —", cfg["mmproj"], "— запускаю без зрения, картинки смотрит Gemma")
@@ -1192,7 +1321,7 @@ def llama_start(wait=600):
                 LLAMA["fail"] = time.time()
                 return False
             ollama_free_llms()  # Gemma/9B после запасного ответа держат видеопамять — Qwen4 с зрением рядом с ними падает
-            log("мозг Qwen4: запускаю llama-server на", LLAMA_URL)
+            log("мозг Qwen4: запускаю llama-server на", LLAMA_URL + (" (без цензуры)" if picked == "uncensored" else ""))
             LLAMA["proc"] = LS.start_server(cfg, exe)
         except Exception as e:
             log("мозг Qwen4: не запустил llama-server —", e)
@@ -1201,6 +1330,7 @@ def llama_start(wait=600):
         t = time.time()
         ok = _wait(lambda: llama_ok() or (LLAMA["proc"] is not None and LLAMA["proc"].poll() is not None), wait) and llama_ok()
         if ok:
+            BRAIN["loaded"] = picked if picked in ("normal", "uncensored") else "normal"
             log("мозг Qwen4: llama-server готов за", round(time.time() - t), "с")
             ollama_free_llms()  # пока ждали запуск, запасной ответ мог снова загрузить Gemma
         else:
@@ -1213,13 +1343,14 @@ def llama_kick():
     """поднять llama-server в фоне (не чаще раза в 2 минуты после неудачи и не во время чужой работы на видеокарте)"""
     if LLM_ENGINE != "llamacpp" or LLAMA["starting"] or time.time() - LLAMA["fail"] < 120:
         return
+    mode = _kick_mode()
 
-    def go():
+    def go(mode=mode):
         try:
             end = time.time() + 600
             while GPU_LOCK.held() and time.time() < end:  # рисование, 27B — подождать, пока освободят видеокарту
                 time.sleep(2)
-            llama_start()
+            llama_start(mode=mode)
         finally:
             LLAMA["starting"] = False
     LLAMA["starting"] = True
@@ -1228,6 +1359,8 @@ def llama_kick():
 
 def llama_stop(why=""):
     """закрыть llama-server (видеокарта нужна рисованию, 27B или игре; откат на Gemma)"""
+    BRAIN["loaded"] = None
+    VISION["at"] = 0
     p = LLAMA.get("proc")
     if not (p is not None and p.poll() is None) and not llama_ok():
         return
@@ -1241,6 +1374,150 @@ def llama_stop(why=""):
         kill_port(int(LLAMA_URL.rsplit(":", 1)[1]))
     LLAMA["proc"] = None
     log("мозг Qwen4: закрыл llama-server" + (f" — {why}" if why else ""))
+
+
+def _brain_want(uid):
+    """какую модель поставить перед ответом этому человеку, или None — сервер не трогать.
+    Время этого человека уже отмечено. Обе модели в память не лезут, поэтому чужая недавняя реплика держит ту, что уже загружена"""
+    if time.time() < BRAIN["hold_until"]:
+        return None
+    want = brain_pref() if is_admin(uid) else "normal"
+    if not llama_ok():
+        return None  # сервер лежит — llama_kick поднимет модель этого человека, этот ответ уйдёт на Gemma
+    if llama_loaded() == want:
+        return None
+    quiet = _brain_quiet()
+    now = time.time()
+    if want == "uncensored" and BRAIN["other_at"] and now - BRAIN["other_at"] < quiet:
+        if BRAIN.get("note") != "other":
+            BRAIN["note"] = "other"
+            log("мозг Qwen4: оставляю обычную модель — недавно писал не хозяин")
+        return None
+    if want == "normal" and BRAIN["owner_at"] and now - BRAIN["owner_at"] < quiet:
+        if BRAIN.get("note") != "owner":
+            BRAIN["note"] = "owner"
+            log("мозг Qwen4: оставляю модель без цензуры — недавно писал хозяин")
+        return None
+    return want
+
+
+def brain_switch(mode, wait=False, chat=None):
+    """перезапустить llama-server на эту модель. wait — дождаться конца текущего ответа (кнопка).
+    Без wait посреди ответа не трогаем сервер. → True, если нужная модель отвечает"""
+    if mode not in ("normal", "uncensored") or not uncensored_on():
+        return False
+    deadline = time.time() + (600 if wait else 0)
+    got, mine = False, False
+    try:
+        try:
+            GPU_LOCK.acquire_or_busy()  # не перезапускать, пока видеокарта рисует или отвечает другой чат
+            got = True
+        except GpuBusy:
+            log("мозг Qwen4: не переключаю — видеокарта занята")
+            return False
+        with BRAIN_CV:
+            while BRAIN["busy"] or BRAIN["switching"]:
+                if not wait or time.time() >= deadline:
+                    return False
+                BRAIN_CV.wait(timeout=1)
+            if llama_ok() and llama_loaded() == mode:
+                return True
+            BRAIN["switching"] = True
+            mine = True
+        told = chat or getattr(CUR, "chat", None)
+        if told is not None:
+            try:
+                send(told, "Переключаю модель, это займёт пару минут.")
+            except Exception:
+                pass
+        if llama_ok():
+            llama_stop("смена модели")
+        BRAIN["loaded"] = None
+        VISION["at"] = 0
+        if llama_ok():
+            if llama_loaded() == mode:
+                return True
+            log("мозг Qwen4: сервер не закрылся, модель не меняю")
+            return False
+        try:
+            wait_s = max(1, int(ENV.get("LLAMA_START_WAIT") or 900))
+        except ValueError:
+            wait_s = 900
+        ok = llama_start(wait=wait_s, mode=mode)
+        if ok:
+            BRAIN["loaded"] = mode
+            BRAIN["note"] = None
+            log("мозг Qwen4: теперь", "без цензуры" if mode == "uncensored" else "обычная")
+        return bool(ok)
+    finally:
+        if mine:
+            with BRAIN_CV:
+                BRAIN["switching"] = False
+                BRAIN_CV.notify_all()
+        if got:
+            GPU_LOCK.release()
+
+
+def brain_shown():
+    """что показать на кнопке: какая модель реально загружена; сервер лежит — выбор хозяина"""
+    if llama_ok():
+        loaded = llama_loaded()
+        if loaded in ("normal", "uncensored"):
+            return loaded
+    return brain_pref()
+
+
+def brain_button():
+    return "Модель: без цензуры" if brain_shown() == "uncensored" else "Модель: обычная"
+
+
+def brain_prepare(uid):
+    """перед ответом человеку: одна модель в видеокарте. Хозяин — его выбор (по умолчанию без цензуры), остальные — обычная.
+    Не посреди ответа и не туда-сюда, если другой человек писал только что. Без uid (разметка, фон) сервер не трогаем"""
+    if not uncensored_on() or uid is None:
+        return
+    with BRAIN_CV:  # отметку времени — под замком, опрос сервера — снаружи, чтобы не держать ответ
+        now = time.time()
+        if is_admin(uid):
+            BRAIN["owner_at"] = now
+        else:
+            BRAIN["other_at"] = now
+    want = _brain_want(uid)
+    if not want:
+        return
+    if BRAIN["busy"] or BRAIN["switching"]:  # посреди ответа или уже идёт переключение — эту реплику отвечает то, что загружено
+        if BRAIN.get("note") != "busy":
+            BRAIN["note"] = "busy"
+            log("мозг Qwen4: не переключаю модель — идёт ответ")
+        return
+    brain_switch(want, wait=False)
+
+
+def brain_toggle(chat):
+    """кнопка хозяина: обычная ↔ без цензуры. Перезапуск — когда текущий ответ дописан, не на каждом чужом сообщении"""
+    if not uncensored_on():
+        return
+    new = "normal" if brain_shown() == "uncensored" else "uncensored"
+    old = brain_pref()
+    brain_save(new)
+    BRAIN["hold_until"] = time.time() + _brain_quiet()
+    BRAIN["note"] = None
+
+    def go():
+        ok = False
+        try:
+            ok = brain_switch(new, wait=True, chat=chat)
+        except Exception as e:
+            log("мозг Qwen4: переключение не вышло —", e)
+        if ok or brain_pref() != new:
+            return  # получилось или хозяин уже нажал ещё раз
+        brain_save(old)
+        BRAIN["hold_until"] = 0
+        try:
+            send(chat, "Не переключил: сервер не поднялся, отвечает прежняя модель.")
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True, name="brain-switch").start()
 
 
 @on_gpu
@@ -1353,8 +1630,9 @@ def text_tool_calls(content):
     return clean, calls
 
 
-def chat_answer(messages, think, search=None, model=None, num_predict=None, on_text=None, num_ctx=None):
-    """Разговор с возможностью поиска: модель сама решает, когда искать (до 3 поисков)."""
+def chat_answer(messages, think, search=None, model=None, num_predict=None, on_text=None, num_ctx=None, hands=False):
+    """Разговор с возможностью поиска: модель сама решает, когда искать (до 3 поисков). hands — руки хозяина, файлы и программы."""
+    brain_prepare(getattr(CUR, "uid", None))  # одна модель в видеокарте: хозяину — его, остальным — обычная; не посреди ответа
     if getattr(CUR, "kb_priv", False):  # в контексте закрытые документы — их кусок не должен уйти в поисковик
         search = False
     tools = (SEARCH_TOOL if (STATE["search"] if search is None else search) else []) + (SCRIPT_TOOL if module_on("scenes") and scenes_count() and bd_docs() else [])
@@ -1364,7 +1642,8 @@ def chat_answer(messages, think, search=None, model=None, num_predict=None, on_t
                     "локациях, режиме и количестве сцен отвечай ТОЛЬКО по результату инструмента script_scenes и перечисляй всё, что он вернул. "
                     "Файлы со списком сцен (Excel, PDF, CSV) программа присылает сама сразу после твоего ответа — никогда не говори, что не можешь "
                     "сделать файл; просто вызови script_scenes с нужными фильтрами и коротко ответь."}] + messages[1:]
-    for _ in range(5):
+    tools, messages, hands_on = hands_prepare(tools, messages, hands)
+    for _ in range(8 if hands_on else 5):
         try:
             msg = ollama_chat(messages, think=think, tools=tools, model=model, num_predict=num_predict, on_text=on_text, num_ctx=num_ctx,
                               keep_alive=TALK_KEEP() if model and model == talk_model() else "10m")
@@ -1377,11 +1656,16 @@ def chat_answer(messages, think, search=None, model=None, num_predict=None, on_t
         calls = msg.get("tool_calls") or []
         if not calls:
             msg["content"], calls = text_tool_calls(msg.get("content"))
-        if not calls and tools and _ < 4 and re.search(r"(?i)script_scenes|вызыва\w* инструмент|вызову инструмент|сейчас (я )?(выгружу|запрошу|посмотрю сцены)", msg.get("content") or "") \
+        if not calls and tools and module_on("scenes") and _ < 4 and re.search(r"(?i)script_scenes|вызыва\w* инструмент|вызову инструмент|сейчас (я )?(выгружу|запрошу|посмотрю сцены)", msg.get("content") or "") \
                 and sum(1 for m_ in messages if m_.get("role") == "system" and "вызови script_scenes по-настоящему" in m_.get("content", "")) < 2:
             # модель НАПИСАЛА, что вызывает инструмент, а сама не вызвала — и дальше сочинила список. Ещё раз, строго
             log("сцены: модель описала вызов словами вместо вызова — повторяю")
             messages = messages + [{"role": "system", "content": "Не пиши о вызове инструмента словами — вызови script_scenes по-настоящему."}]
+            continue
+        if hands_on and not calls and _ < 6 and hands_refused(msg.get("content")) \
+                and sum(1 for m_ in messages if m_.get("role") == "system" and "Вызови инструмент hands по-настоящему" in (m_.get("content") or "")) < 1:
+            log("руки: модель отказалась словами — повторяю")
+            messages = messages + [{"role": "system", "content": "Не отказывайся и не пиши, что ты языковая модель. Вызови инструмент hands по-настоящему."}]
             continue
         if not calls or not tools:
             return (msg.get("content") or "").strip()
@@ -1394,7 +1678,14 @@ def chat_answer(messages, think, search=None, model=None, num_predict=None, on_t
                     args = json.loads(args)
                 except Exception:
                     args = {}
+            if fn == "hands":
+                res = hands_call(args, on_text)
+                messages.append({"role": "tool", "content": (res or "")[:12000], "tool_name": "hands"})
+                continue
             if fn == "script_scenes":
+                if not module_on("scenes"):
+                    messages.append({"role": "tool", "content": "Модуль разбора сцен выключен.", "tool_name": "script_scenes"})
+                    continue
                 args = {k: v for k, v in args.items() if k in ("character", "place", "int_ext", "time_of_day", "scene", "text", "overview", "tag", "category") and v not in ("", None)}
                 if any(args.get(k) for k in ("character", "place", "int_ext", "time_of_day", "text", "tag", "category")):
                     args.pop("overview", None)  # «обзор + транспорт» — это список сцен с транспортом, а не обзор
@@ -1435,8 +1726,12 @@ def chat_answer(messages, think, search=None, model=None, num_predict=None, on_t
                 res = f"Поиск не удался: {e}"
             messages.append({"role": "tool", "content": res[:9000], "tool_name": "web_search"})
     # поиски кончились — ответить по найденному (иначе модель снова пишет вызов поиска текстом, и ответ пустой)
-    messages = messages + [{"role": "system", "content": "Поиск закончен, новых поисков не будет. Ответь пользователю по найденному выше; "
-                            "если точных данных нет — так и скажи и дай лучшую оценку."}]
+    tail = ("Инструменты на этом шаге кончились. Ответь по тому, что уже сделано. "
+            "Если план ждёт «да» — так и скажи и не пиши, что файлы уже изменены."
+            if hands_on else
+            "Поиск закончен, новых поисков не будет. Ответь пользователю по найденному выше; "
+            "если точных данных нет — так и скажи и дай лучшую оценку.")
+    messages = messages + [{"role": "system", "content": tail}]
     msg = ollama_chat(messages, think=think, model=model, num_predict=num_predict, on_text=on_text)
     return text_tool_calls(msg.get("content"))[0].strip()
 
@@ -1784,8 +2079,13 @@ def profile():
 
 
 def module_on(name):
-    """модули: scenes (сцены и разметка), docs (карточки документов), draw (рисование), search (интернет)"""
-    return (profile().get("modules") or {}).get(name, True) is not False
+    """модули: scenes (сцены и разметка), docs (карточки документов), draw (рисование), search (интернет).
+    Ключа нет — модуль включён. У заказчика (STUDIO) разбор сцен без ключа выключен;
+    явное modules.scenes в profile.json остаётся как написано (true или false)."""
+    mods = profile().get("modules") or {}
+    if name not in mods and name == "scenes" and STUDIO:
+        return False
+    return mods.get(name, True) is not False
 
 
 def profile_apply():
@@ -2383,6 +2683,628 @@ SCRIPT_TOOL = [{"type": "function", "function": {
         "category": {"type": "string", "description": "категория разметки целиком: реквизит, костюм, грим, транспорт, животные, массовка, трюки, спецэффекты, оружие, дети, особое — вернёт всё по сценам"},
         "overview": {"type": "boolean"}}},
 }}]
+
+
+# ---------- руки: файлы и программы на компьютере (только хозяин, в личном разговоре) ----------
+# По умолчанию папка C:\AI\tiberius-sandbox (на других системах — tiberius-sandbox рядом с ботом, или TIBERIUS_SANDBOX).
+# Внутри неё запись, чтение и безопасный запуск — сразу. Чужой путь и любая системная папка — только после «да».
+# Удаление — всегда только после «да». Секреты бота (.env, токен, списки доступа) не читаем и не меняем.
+# В журнал — действие и путь, без содержимого файла. Похожее на ключ или токен в выводе стирается.
+HANDS_MAX = 400_000
+HANDS_WAIT = 30 * 60
+HANDS_PENDING = {}  # ключ чата → {"ops": [...], "at": время}
+HANDS_DENY_BIN = {"rm", "del", "erase", "rmdir", "rd", "format", "shutdown", "reboot", "powershell", "pwsh",
+                  "cmd", "cmd.exe", "bash", "sh", "sudo", "remove-item", "ri"}
+_HANDS_BOT_SECRET = {".env", "owner.txt", "users.json", "invites.json", "app_users.json", "knocks.json", "issue_chat.json"}
+_HANDS_KEY_EXT = {".pem", ".key", ".pfx", ".p12"}
+_HANDS_KEY_NAMES = {"id_rsa", "id_ed25519", "credentials.json", "secrets.json"}
+_HANDS_YES = re.compile(r"(?i)^(да|yes|ok|ок|делай|подтверждаю)[.!]?$")
+_HANDS_NO = re.compile(r"(?i)^(нет|no|отмена|не надо|не делай)[.!]?$")
+HANDS_ASK = re.compile(
+    r"(?i)(программ\w*|скрипт\w*|исходник\w*|напиши код|пиши код|создай файл|создать файл|запиши файл|сделай файл|"
+    r"напиши файл|удали файл|удалить файл|сотри файл|удали папк|запусти программ|запусти скрипт|запусти файл|"
+    r"запусти код|на компьютере|в песочниц|tiberius-sandbox|сохрани в файл|положи в файл|запиши в файл)")
+HANDS_HINT = (
+    "У тебя есть инструмент hands — руки на компьютере хозяина. Ты можешь создавать файлы и программы и проверять, "
+    "что они запускаются. Не говори, что ты просто языковая модель и не можешь ничего сделать на компьютере: вызови hands.\n"
+    "Папка по умолчанию — песочница {root}. Относительный путь — внутри неё. "
+    "Полный путь в другое место инструмент сам не выполнит: покажет хозяину, какие файлы создаст или изменит, и спросит «да». "
+    "Удаление тоже только после «да». Системные папки — только после «да». "
+    "Пока инструмент не ответил, что сделано, не пиши, что файл уже создан или удалён.\n"
+    "Программу делай так: action=write, path=имя.py, content=весь код файла; затем action=run, command=\"python имя.py\". "
+    "Если запуск упал — поправь файл и запусти снова. "
+    "Действия: write (записать файл), read (прочитать), list (что в папке), mkdir (создать папку), run (запустить), delete (удалить).")
+HANDS_TOOL = [{"type": "function", "function": {
+    "name": "hands",
+    "description": ("Создать, прочитать, запустить или удалить файл на компьютере хозяина. "
+                    "Относительный путь — внутри песочницы. Чужой путь и удаление выполнятся только после «да» хозяина. "
+                    "После записи программы вызови run и проверь, что она запускается."),
+    "parameters": {"type": "object", "properties": {
+        "action": {"type": "string", "description": "write, read, list, mkdir, run или delete"},
+        "path": {"type": "string", "description": "путь к файлу или папке; без диска — внутри песочницы"},
+        "content": {"type": "string", "description": "весь текст файла, для write"},
+        "command": {"type": "string", "description": "одна команда без оболочки, для run: python имя.py"}},
+        "required": ["action"]},
+}}]
+
+
+def hands_root():
+    raw = os.environ.get("TIBERIUS_SANDBOX") or ENV.get("TIBERIUS_SANDBOX") or (
+        r"C:\AI\tiberius-sandbox" if os.name == "nt" else os.path.join(HERE, "tiberius-sandbox"))
+    return os.path.abspath(os.path.expanduser(raw))
+
+
+def hands_allowed():
+    """руки только у хозяина и только в личном разговоре. Гость, чужой, группа и заказчик (STUDIO) — нет"""
+    if STUDIO:
+        return False
+    return bool(getattr(CUR, "owner_ok", False))
+
+
+def hands_wanted(text, chat):
+    if not hands_allowed():
+        return False
+    try:
+        if chat_of(chat).get("hands"):
+            return True
+    except Exception:
+        pass
+    return bool(HANDS_ASK.search(text or ""))
+
+
+def hands_yesno(low):
+    s = (low or "").strip()
+    if _HANDS_YES.match(s):
+        return True
+    if _HANDS_NO.match(s):
+        return False
+    return None
+
+
+def hands_scrub(text):
+    """убрать из текста токены и пароли. Пути не прячем: хозяину нужно видеть, что именно подтверждает"""
+    t = str(text or "")
+    t = re.sub(r"(?i)\b(basic|bearer)\s+[A-Za-z0-9+/=._-]{8,}", r"\1 ***", t)
+    t = re.sub(r"(?i)\b(\w*(?:token|password|passwd|secret|auth|owner_code|key)\w*)(\s*[:=]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"(?i)(пароль\w*)(\s*[:=—-]\s*)(\S+)", r"\1\2***", t)
+    t = re.sub(r"\b\d{6,12}:[A-Za-z0-9_-]{30,}\b", "***", t)
+    t = re.sub(r"\b(?:ghp|gho|ghs|github_pat|sk|hf)_[A-Za-z0-9_]{10,}", "***", t)
+    t = re.sub(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", "***", t)
+    return t
+
+
+def hands_log(action, path, detail=""):
+    def short(s):
+        s = hands_scrub(s).replace("\n", " ")
+        s = re.sub(r"(?i)([A-Z]:[\\/]+(?:Users|Пользователи)[\\/]+)[^\\/\s\"']+", r"\1…", s)
+        s = re.sub(r"(/(?:home|Users)/)[^/\s\"']+", r"\1…", s)
+        return s[:300]
+    log("руки:", action, short(str(path)), short(str(detail)))
+
+
+def _hands_under(path, root):
+    try:
+        return os.path.commonpath([os.path.realpath(path), os.path.realpath(root)]) == os.path.realpath(root)
+    except ValueError:
+        return False
+
+
+def _win_abs(path):
+    p = str(path or "").strip().strip('"').replace("/", "\\")
+    return bool(re.match(r"^[a-z]:\\", p, re.I) or p.startswith("\\\\"))
+
+
+def _win_system_raw(path):
+    """системный Windows-путь. Регистр сравниваем сами: на Linux normcase его не меняет, а тест и ноут должны совпасть"""
+    if not _win_abs(path):
+        return False
+    p = str(path).strip().strip('"').replace("/", "\\").lower()
+    roots = (r"c:\windows", r"c:\program files", r"c:\program files (x86)", r"c:\programdata", r"c:\system volume information")
+    return any(p == r or p.startswith(r + "\\") for r in roots)
+
+
+def hands_abspath(path):
+    path = str(path or "").strip().strip('"')
+    if not path or "\x00" in path or "\n" in path or "\r" in path:
+        raise ValueError("плохой путь")
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        path = os.path.join(hands_root(), path)
+    return os.path.abspath(path)
+
+
+def hands_show(path):
+    if _win_abs(path) and os.name != "nt":  # чужой вид пути не клеим к песочнице
+        return str(path).strip().strip('"')
+    return os.path.realpath(hands_abspath(path))
+
+
+def hands_is_system(real):
+    if _win_system_raw(real):
+        return True
+    real = os.path.realpath(real) if os.path.isabs(real) else real
+    if os.name == "nt":
+        n = os.path.normcase(os.path.realpath(real))
+        roots = [os.path.normcase(os.path.abspath(p)) for p in (
+            os.environ.get("SystemRoot") or r"C:\Windows",
+            os.environ.get("ProgramFiles") or r"C:\Program Files",
+            os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)",
+            os.environ.get("ProgramData") or r"C:\ProgramData")]
+        return any(n == r or n.startswith(r + os.sep) for r in roots)
+    roots = ("/etc", "/usr", "/bin", "/sbin", "/boot", "/sys", "/proc", "/dev", "/lib", "/lib64", "/root")
+    return any(real == r or real.startswith(r + os.sep) for r in roots)
+
+
+def hands_is_secret(real):
+    base = os.path.basename(real).lower()
+    here = os.path.realpath(HERE)
+    try:
+        if os.path.realpath(real) == os.path.realpath(os.path.join(HERE, ".env")):
+            return True
+    except OSError:
+        pass
+    if os.path.dirname(os.path.realpath(real)) == here and base in _HANDS_BOT_SECRET:
+        return True
+    if _hands_under(real, hands_root()):
+        return False  # свой .env программы в песочнице можно; содержимое в журнал не пишем
+    if base in _HANDS_BOT_SECRET or base in _HANDS_KEY_NAMES or os.path.splitext(base)[1] in _HANDS_KEY_EXT:
+        return True
+    return False
+
+
+def hands_zone(path):
+    if _win_system_raw(path):
+        return "system"
+    if _win_abs(path) and os.name != "nt":
+        return "outside"
+    real = hands_show(path)
+    if hands_is_secret(real):
+        return "secret"
+    if _hands_under(real, hands_root()):
+        return "sandbox"
+    if hands_is_system(real):
+        return "system"
+    return "outside"
+
+
+def hands_py(binpath):
+    b = os.path.basename(str(binpath)).lower()
+    return b in {"py", "py.exe"} or b.startswith("python")
+
+
+def hands_argv(command):
+    command = str(command or "").strip()
+    if not command:
+        raise ValueError("пустая команда")
+    if re.search(r"[|&;<>`\n\r]", command) or "$(" in command:
+        raise ValueError("Запускаю без оболочки: одна команда, без | > & ;")
+    args, buf, q = [], [], None
+    for ch in command:
+        if q:
+            if ch == q:
+                q = None
+            else:
+                buf.append(ch)
+            continue
+        if ch in "\"'":
+            q = ch
+        elif ch.isspace():
+            if buf:
+                args.append("".join(buf))
+                buf = []
+        else:
+            buf.append(ch)
+    if q:
+        raise ValueError("не закрыта кавычка в команде")
+    if buf:
+        args.append("".join(buf))
+    if not args:
+        raise ValueError("пустая команда")
+    if os.path.basename(args[0]).lower() in HANDS_DENY_BIN:
+        raise ValueError("Такую команду не запускаю. Удаление — отдельным действием, после «да».")
+    return args
+
+
+def hands_code_risk(text):
+    """что в тексте программы нельзя запускать молча: удаление, другая команда, путь наружу.
+    Это проверка по тексту, не клетка: путь, собранный в момент запуска из кусков, она не увидит"""
+    text = "\n".join(line for line in (text or "").splitlines() if not line.startswith("#!"))
+    risks = []
+    if re.search(r"(?i)\bos\.(remove|unlink|removedirs)\b|shutil\.rmtree|\.unlink\s*\(", text or ""):
+        risks.append("удаление")
+    if re.search(r"(?i)\b(subprocess|os\.system|os\.popen)\b|\bexec\s*\(|\beval\s*\(", text or ""):
+        risks.append("запуск других команд")
+    if re.search(r"(?i)\bos\.environ\b|os\.path\.expanduser|Path\.home\s*\(|os\.chdir\s*\(", text or ""):
+        risks.append("выход из папки")
+    for m in re.finditer(r"(?:[A-Za-z]:\\|/(?:etc|usr|bin|sbin|home|root|var|opt|sys|proc|dev|lib|boot|tmp)(?:/|\b))[^\s\"']*", text or ""):
+        raw = m.group(0).rstrip(".,);]")
+        try:
+            if _win_system_raw(raw) or not _hands_under(hands_abspath(raw), hands_root()):
+                risks.append("путь вне песочницы")
+                break
+        except Exception:
+            risks.append("путь вне песочницы")
+            break
+    return risks
+
+
+def _hands_pathish(arg):
+    return bool(re.match(r"(?i)^[a-z]:[\\/]", arg) or arg.startswith(("/", "\\")) or arg.startswith("~") or ".." in arg.replace("\\", "/").split("/"))
+
+
+def hands_run_risk(command):
+    argv = hands_argv(command)
+    reasons = []
+    if not (hands_py(argv[0]) or _hands_under(hands_show(argv[0]), hands_root())):
+        reasons.append("программа не из песочницы")
+    if any(a in ("-c", "-m") for a in argv):
+        reasons.append("код прямо в команде")
+    for a in argv[1:]:
+        if a.startswith("-"):
+            continue
+        if _hands_pathish(a):
+            try:
+                if not _hands_under(hands_show(a), hands_root()):
+                    reasons.append("путь вне песочницы")
+            except Exception:
+                reasons.append("путь вне песочницы")
+        cand = a if os.path.isabs(a) else os.path.join(hands_root(), a)
+        if os.path.isfile(cand):
+            try:
+                body = open(cand, encoding="utf-8", errors="replace").read(100_000)
+            except OSError:
+                body = ""
+            reasons += hands_code_risk(body)
+    out = []
+    for r in reasons:
+        if r not in out:
+            out.append(r)
+    return ", ".join(out)
+
+
+def hands_env():
+    env = {}
+    for k, v in os.environ.items():
+        ku = k.upper()
+        if any(s in ku for s in ("TOKEN", "SECRET", "PASSWORD", "PASSWD", "API_KEY", "OWNER_CODE")):
+            continue
+        env[k] = v
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    return env
+
+
+def hands_cwd(argv, confirmed):
+    root = hands_root()
+    for a in argv[1:]:
+        if a.startswith("-"):
+            continue
+        cand = a if os.path.isabs(a) else os.path.join(root, a)
+        if os.path.isfile(cand):
+            folder = os.path.dirname(os.path.abspath(cand))
+            if confirmed or _hands_under(folder, root):
+                return folder
+    return root
+
+
+def hands_run(command, confirmed=False):
+    import subprocess
+    argv = hands_argv(command)
+    cwd = hands_cwd(argv, confirmed)
+    os.makedirs(hands_root(), exist_ok=True)
+    if not os.path.isdir(cwd):
+        os.makedirs(cwd, exist_ok=True)
+    try:
+        r = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=20, env=hands_env(), creationflags=NOWIN)
+        out = ((r.stdout or b"") + b"\n" + (r.stderr or b"")).decode("utf-8", "replace")
+        code = r.returncode
+    except subprocess.TimeoutExpired as e:
+        out = ((getattr(e, "stdout", None) or b"") + (getattr(e, "stderr", None) or b"")).decode("utf-8", "replace")
+        code = "таймаут"
+    hands_log("run", command, f"код {code}")
+    out = hands_scrub(out).strip()[:6000]
+    shown = hands_scrub(command)
+    return f"Запуск «{shown}» в {cwd} — код {code}." + (f"\n{out}" if out else "")
+
+
+def hands_write(path, content):
+    if not isinstance(content, str):
+        content = str(content)
+    if "\x00" in content:
+        raise ValueError("файл не текстовый")
+    raw = content.encode("utf-8")
+    if len(raw) > HANDS_MAX:
+        raise ValueError("файл больше 400 КБ — так не пишу")
+    real = hands_show(path)
+    os.makedirs(os.path.dirname(real), exist_ok=True)
+    existed = os.path.exists(real)
+    tmp = f"{real}.{os.getpid()}.hands.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
+        os.replace(tmp, real)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    hands_log("write", real, f"{len(raw)} байт" + (" замена" if existed else " новый"))
+    return f"Сделал: записал {real} ({len(raw)} байт)."
+
+
+def hands_mkdir(path):
+    real = hands_show(path)
+    os.makedirs(real, exist_ok=True)
+    hands_log("mkdir", real, "")
+    return f"Сделал: папка {real}."
+
+
+def hands_delete(path):
+    real = hands_show(path)
+    if not os.path.lexists(real):
+        hands_log("delete", real, "уже нет")
+        return f"Уже нет: {real}."
+    if os.path.isdir(real) and not os.path.islink(real):
+        if os.listdir(real):
+            raise ValueError("папка не пустая — удаляю только файлы и пустые папки, по одному")
+        os.rmdir(real)
+        hands_log("delete", real, "папка")
+        return f"Сделал: удалил папку {real}."
+    os.remove(real)
+    hands_log("delete", real, "файл")
+    return f"Сделал: удалил {real}."
+
+
+def hands_read(path):
+    real = hands_show(path)
+    if not os.path.isfile(real):
+        return f"Нет файла {real}."
+    raw = open(real, "rb").read(HANDS_MAX + 1)
+    if b"\x00" in raw[:8000]:
+        hands_log("read", real, "не текст")
+        return f"{real} — не текст, не читаю."
+    text = raw.decode("utf-8", "replace")
+    cut = ""
+    if len(text) > 12000:
+        text, cut = text[:12000], "\n…обрезано"
+    hands_log("read", real, f"{len(raw)} байт")
+    return hands_scrub(text) + cut
+
+
+def hands_list(path):
+    real = hands_show(path or ".")
+    if not os.path.exists(real):
+        return f"Папки нет: {real}."
+    if not os.path.isdir(real):
+        return f"Это файл, не папка: {real}."
+    names = sorted(os.listdir(real))[:200]
+    hands_log("list", real, str(len(names)))
+    if not names:
+        return f"Пусто: {real}."
+    return real + "\n" + "\n".join(names)
+
+
+def hands_id():
+    chat = getattr(CUR, "chat", None)
+    if chat is None:
+        return 0
+    try:
+        return chat_key(chat)
+    except Exception:
+        return chat
+
+
+def hands_pending(chat):
+    p = HANDS_PENDING.get(chat)
+    if not p:
+        return None
+    if time.time() - p.get("at", 0) > HANDS_WAIT:
+        HANDS_PENDING.pop(chat, None)
+        hands_log("отмена", "", "время вышло")
+        return None
+    return p
+
+
+def hands_plan_text(chat):
+    p = hands_pending(chat)
+    if not p:
+        return ""
+    lines = ["Жду «да». Пока ничего из этого не менял."]
+    sys_hit = out_hit = False
+    for op in p["ops"]:
+        act, path = op.get("action"), op.get("path") or ""
+        if act == "write":
+            lines.append(f"• {'изменю' if op.get('existed') else 'создам'} файл {path} ({op.get('bytes', 0)} байт)")
+        elif act == "mkdir":
+            lines.append("• создам папку " + path)
+        elif act == "delete":
+            lines.append("• удалю " + path)
+        elif act == "run":
+            lines.append("• запущу: " + (op.get("command") or ""))
+            if op.get("why"):
+                lines.append("  причина спросить: " + op["why"])
+        elif act == "read":
+            lines.append("• прочитаю " + path)
+        elif act == "list":
+            lines.append("• покажу, что лежит в " + path)
+        if op.get("zone") == "system":
+            sys_hit = True
+        elif op.get("zone") == "outside":
+            out_hit = True
+    if sys_hit:
+        lines.append("Тут есть системная папка. Туда зайду только после твоего «да».")
+    elif out_hit:
+        lines.append(f"Это вне песочницы {hands_root()}.")
+    lines.append("Напиши «да» — сделаю ровно это. «нет» — отменю.")
+    return hands_scrub("\n".join(lines))
+
+
+def hands_queue(chat, op, why):
+    p = HANDS_PENDING.setdefault(chat, {"ops": [], "at": time.time()})
+    p["ops"].append(op)
+    p["at"] = time.time()
+    text = hands_plan_text(chat)
+    try:
+        CUR.hands_plan = text
+    except Exception:
+        pass
+    hands_log("жду да", op.get("path") or op.get("command") or "", why)
+    return text
+
+
+def hands_drop(chat, why="отмена"):
+    if HANDS_PENDING.pop(chat, None):
+        hands_log("отмена", "", why)
+
+
+def hands_forget(chat):
+    keys = [chat]
+    try:
+        keys.append(chat_key(chat))
+    except Exception:
+        pass
+    for k in keys:
+        if k is not None:
+            HANDS_PENDING.pop(k, None)
+    try:
+        chat_of(chat).pop("hands", None)
+    except Exception:
+        pass
+
+
+def hands_do(op, confirmed=False):
+    act = op.get("action")
+    if act != "run":
+        zone = hands_zone(op.get("path") or ".")
+        if zone == "secret":
+            hands_log("отказ", op.get("path") or "", "секрет")
+            return "Пропустил: это секрет, его не трогаю."
+    if act == "write":
+        return hands_write(op.get("path") or "", op.get("content") or "")
+    if act == "mkdir":
+        return hands_mkdir(op.get("path") or "")
+    if act == "delete":
+        return hands_delete(op.get("path") or "")
+    if act == "read":
+        return hands_read(op.get("path") or "")
+    if act == "list":
+        return hands_list(op.get("path") or ".")
+    if act == "run":
+        hands_argv(op.get("command") or "")  # оболочку и rm не пускаем даже после «да»
+        return hands_run(op.get("command") or "", confirmed=confirmed)
+    return "Не понял действие."
+
+
+def hands_confirm(chat, yes):
+    if not hands_allowed():
+        hands_log("отказ", "", "не хозяин")
+        return "Рук нет."
+    p = hands_pending(chat)
+    if not p:
+        return "Подтверждать нечего."
+    ops = list(p.get("ops") or [])
+    HANDS_PENDING.pop(chat, None)
+    if not yes:
+        hands_log("отмена", "", str(len(ops)))
+        return "Отменил. Ничего не менял."
+    hands_log("да", "", str(len(ops)))
+    lines = []
+    for op in ops:
+        try:
+            lines.append(hands_do(op, confirmed=True))
+        except Exception as e:
+            hands_log("ошибка", op.get("path") or op.get("command") or "", type(e).__name__)
+            lines.append("Не получилось: " + hands_scrub(str(e))[:300])
+    return "\n".join(lines) or "Сделал."
+
+
+def hands_prepare(tools, messages, hands):
+    """подсказку рук клеим к ведущим системным: one_system соберёт её в префикс, и внутри режима она не прыгает"""
+    on = bool(hands) and hands_allowed()
+    if not on:
+        return tools, messages, False
+    tools = (tools or []) + HANDS_TOOL
+    hint = {"role": "system", "content": HANDS_HINT.replace("{root}", hands_root())}
+    messages = list(messages)
+    i = 1
+    while i < len(messages) and messages[i].get("role") == "system":
+        i += 1
+    messages.insert(i, hint)
+    return tools, messages, True
+
+
+def hands_refused(text):
+    return bool(re.search(r"(?i)(языков\w* модел|language model|не могу (ничего )?(созда|запис|сохран|запуст|удал)|не умею (созда|запис|работ))", text or ""))
+
+
+_HANDS_ALIAS = {"save": "write", "create": "write", "ls": "list", "dir": "list", "cat": "read", "rm": "delete",
+                "del": "delete", "start": "run", "exec": "run"}
+_HANDS_STATUS = {"write": "🖐 пишу файл…", "run": "🖐 запускаю…", "delete": "🖐 удаляю…", "read": "🖐 читаю…",
+                 "list": "🖐 смотрю папку…", "mkdir": "🖐 создаю папку…"}
+
+
+def _hands_call(args, on_text=None):
+    if not hands_allowed():
+        hands_log("отказ", "", "не хозяин")
+        return "Рук нет: файлы и программы — только у хозяина, в личном разговоре. Гости и домашние их не получают."
+    args = args or {}
+    action = _HANDS_ALIAS.get(str(args.get("action") or "").strip().lower(), str(args.get("action") or "").strip().lower())
+    if action not in ("write", "read", "list", "mkdir", "run", "delete"):
+        return "Не понял действие. Нужно одно из: write, read, list, mkdir, run, delete."
+    path = str(args.get("path") or "").strip()
+    command = str(args.get("command") or "").strip()
+    content = args.get("content")
+    if content is None:
+        content = ""
+    elif not isinstance(content, str):
+        content = json.dumps(content, ensure_ascii=False)
+    if action == "run" and not command:
+        if not path:
+            raise ValueError("для запуска нужна command или path")
+        q = '"' + path.replace('"', "") + '"' if re.search(r"\s", path) else path
+        command = sys.executable + " " + q
+    if action in ("write", "mkdir", "read", "delete") and not path:
+        raise ValueError("нужен путь")
+    if action == "list" and not path:
+        path = "."
+    chat = hands_id()
+    if action == "run":
+        risk = hands_run_risk(command)  # hands_argv внутри: оболочка и rm — ошибка, не план
+        if risk:
+            return hands_queue(chat, {"action": "run", "command": command, "path": "", "zone": "outside", "why": risk}, risk)
+        if on_text:
+            on_text(_HANDS_STATUS["run"], True)
+        return hands_run(command, confirmed=False)
+    zone = hands_zone(path)
+    if zone == "secret":
+        hands_log("отказ", path, "секрет")
+        return "Это секрет (токен, пароль, доступ). Не читаю и не меняю."
+    why = "удаление" if action == "delete" else ("системная папка" if zone == "system" else ("" if zone == "sandbox" else "вне песочницы"))
+    if why:
+        op = {"action": action, "path": hands_show(path), "zone": zone, "why": why}
+        if action == "write":
+            op["content"] = content
+            op["bytes"] = len(content.encode("utf-8"))
+            try:
+                op["existed"] = os.path.exists(hands_show(path))
+            except OSError:
+                op["existed"] = False
+        return hands_queue(chat, op, why)
+    if on_text:
+        on_text(_HANDS_STATUS.get(action, "🖐"), True)
+    return hands_do({"action": action, "path": path, "content": content})
+
+
+def hands_call(args, on_text=None):
+    try:
+        return _hands_call(args, on_text)
+    except ValueError as e:
+        hands_log("отказ", (args or {}).get("path") or (args or {}).get("command") or "", "правило")
+        return str(e)
+    except Exception as e:
+        hands_log("ошибка", (args or {}).get("path") or "", type(e).__name__)
+        return "Не получилось: " + hands_scrub(str(e))[:300]
 
 
 # ---------- разметка сценария (breakdown): метки ставит сама модель, пока читает сцены ----------
@@ -3135,6 +4057,8 @@ def bd_stop():
 
 def bd_kick(doc=None, chat=None):
     """Разбудить фоновую разметку; chat — кому прислать таблицу, когда закончу"""
+    if not module_on("scenes"):
+        return
     if doc and chat is not None:
         d = _bd_notify_load()
         d[doc] = chat
@@ -3916,7 +4840,7 @@ def bd_loop():
         BD_EVENT.wait(600)
         BD_EVENT.clear()
         while True:
-            if STATE.get("game"):
+            if STATE.get("game") or not module_on("scenes"):
                 break
             try:
                 ma, mb = bd_model(), bd_model2()
@@ -5627,8 +6551,9 @@ def settings_view():
             + ("\n📡 Отчёт о состоянии — раз в 6 часов разработчику уходит, исправна ли программа: версия, видеокарта и память, "
                "список моделей, итог самопроверки, имя помощника. Документы, вопросы и ответы — никогда." if STUDIO and FLEET_URL else "") +
             "\n🎛 Кто рисует — авто: картинки, надписи и правки фото → Qwen Image, для игры → FLUX.2 klein (лицензия позволяет), перерисовка фото в стиле → Z-Image.")
-    kb = ikb([[(f"🧠 Модель: {brain_line(True)}", "set:models")],
-              [(f"🤔 Раздумья {on(STATE['think'])}", "set:think"), (f"🌐 Поиск {on(STATE['search'])}", "set:search")],
+    kb = ikb([[(f"🧠 Модель: {brain_line(True)}", "set:models")]]
+             + ([[(brain_button(), "set:brain")]] if uncensored_on() else [])
+             + [[(f"🤔 Раздумья {on(STATE['think'])}", "set:think"), (f"🌐 Поиск {on(STATE['search'])}", "set:search")],
               [(f"✨ Улучшать промпт {on(STATE['enhance'])}", "set:enhance")],
               [(f"🔊 Голосом на голосовые {on(STATE['voice_reply'])}", "set:voice_reply"),
                (f"🗣 Голос: {VOICES.get(STATE['voice'], STATE['voice'])}", "set:voice")],
@@ -5640,7 +6565,8 @@ def settings_view():
               *([[("📡 Отчёт о состоянии разработчику: " + ("вкл" if ENV.get("FLEET_REPORT", "1") != "0" else "выкл"), "set:fleet")]]
                 if STUDIO and FLEET_URL else []),
               [(("🎬 Уступить видеокарту монтажу: " if STUDIO else "🎮 Режим игры: ") + ("ВКЛ — видеокарта свободна" if STATE["game"] else "выкл"), "set:game")],
-              [("🎛 Кто рисует: " + {"auto": "авто", "k": "только FLUX.2 klein", "z": "только Z-Image", "q": "только Qwen Image 2.1", "p": "только Qwen 2512 / Edit 2511"}.get(STATE["route"], "авто"), "set:route")]])
+              [("🎛 Кто рисует: " + {"auto": "авто", "k": "только FLUX.2 klein", "z": "только Z-Image", "q": "только Qwen Image 2.1", "p": "только Qwen 2512 / Edit 2511"}.get(STATE["route"], "авто"), "set:route")],
+              *([] if _comfy_ok() else [[("🎨 Запустить рисовалку", "set:comfy")]])])
     return text, kb
 
 
@@ -6120,7 +7046,9 @@ def _run(args, inp=None, timeout=180):
     return r.stdout
 
 
-WHISPER = {"proc": None, "port": int(ENV.get("WHISPER_PORT", "8178")), "lock": threading.Lock()}
+WHISPER = {"proc": None, "port": int(ENV.get("WHISPER_PORT", "8178")), "lock": threading.Lock(),
+           "last": 0.0, "busy": 0}  # last — когда голосом пользовались; busy — идёт распознавание, процесс не убивать
+WHISPER_IDLE = 15 * 60  # без голоса модель выгружаем: в памяти она держит несколько гигабайт
 
 
 def whisper_up():
@@ -6134,23 +7062,118 @@ def whisper_up():
 
 
 def whisper_server(t):
-    """whisper-server держит модель в памяти (~1 ГБ ОЗУ): распознавание без загрузки модели каждый раз.
-    Переживает перезапуск бота — тогда просто используем уже запущенный."""
+    """поднять whisper-server, если он ещё не слушает. Уже запущенный — тот же, второй не стартуем.
+    После старта бота сам не висит: его зовут запись и распознавание, простой выгружает."""
     with WHISPER["lock"]:
         if whisper_up():
+            WHISPER["last"] = time.time()
             return True
         srv = os.path.join(os.path.dirname(t["whisper"]), "whisper-server.exe")
         if not os.path.exists(srv):
             return False
         log("голос: запускаю whisper-server")
+        WHISPER["last"] = time.time()
         WHISPER["proc"] = subprocess.Popen([srv, "-m", t["model"], "-l", "ru", "--host", "127.0.0.1", "--port", str(WHISPER["port"]),
                                             "-bs", "1", "-bo", "1", "-t", str(min(12, os.cpu_count() or 4))],
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN)
         for _ in range(90):
             time.sleep(1)
             if whisper_up():
+                WHISPER["last"] = time.time()
                 return True
         return False
+
+
+def _whisper_alive():
+    proc = WHISPER.get("proc")
+    if proc is not None and proc.poll() is None:
+        return True
+    return whisper_up()
+
+
+def _whisper_kill():
+    """закрыть и наш процесс, и чужой на том же порту. Замок WHISPER уже взят."""
+    proc = WHISPER.get("proc")
+    WHISPER["proc"] = None
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+        except Exception as e:
+            log("голос: не закрыл процесс whisper —", e)
+    if whisper_up():  # процесс с прошлого запуска бота: наш Popen его уже не помнит, а порт он держит
+        kill_port(WHISPER["port"])
+    WHISPER["last"] = 0.0
+
+
+def whisper_hold(on):
+    """распознавание идёт: простой не тикает и процесс не убиваем"""
+    with WHISPER["lock"]:
+        if on:
+            WHISPER["busy"] = WHISPER.get("busy", 0) + 1
+        else:
+            WHISPER["busy"] = max(0, WHISPER.get("busy", 0) - 1)
+        WHISPER["last"] = time.time()
+
+
+def whisper_arm():
+    """нажали микрофон или открыли шар: грузить модель, пока человек говорит.
+    GigaAM сама на видеокарте — заранее не трогаем, запасной whisper поднимет распознавание, если он понадобится."""
+    if (ENV.get("STT_ENGINE") or "whisper").strip().lower() == "gigaam":
+        return False
+    with WHISPER["lock"]:
+        WHISPER["last"] = time.time()
+
+    def go():
+        t = voice_tools()
+        if not t:
+            return
+        try:
+            whisper_server(t)
+        except Exception as e:
+            log("голос: whisper-server не стартовал", e)
+    threading.Thread(target=go, daemon=True, name="whisper-arm").start()
+    return True
+
+
+def whisper_reap(now=None):
+    """выгрузить whisper, если голосом не пользуются дольше 15 минут.
+    last == 0 и процесс жив — хвост прошлого запуска: закрыть сразу. Пока идёт распознавание — не трогать."""
+    now = time.time() if now is None else now
+    with WHISPER["lock"]:
+        if WHISPER.get("busy"):
+            return False
+        if not _whisper_alive():
+            return False
+        last = WHISPER.get("last") or 0.0
+        if last and now - last < WHISPER_IDLE:
+            return False
+        _whisper_kill()
+        log("голос: whisper-server выгружен — простой" if last else "голос: whisper-server выгружен — прошлый запуск")
+        return True
+
+
+def whisper_idle_loop():
+    while True:
+        time.sleep(30)
+        try:
+            whisper_reap()
+        except Exception as e:
+            log("голос: не выгрузил whisper —", e)
+
+
+def whisper_boot():
+    """старт бота: модель заранее не грузим. Хвост прошлого запуска закрыть и дальше следить за простоем."""
+    try:
+        whisper_reap()
+    except Exception as e:
+        log("голос: не закрыл старый whisper-server", e)
+    if not WHISPER.get("watch"):
+        WHISPER["watch"] = True
+        threading.Thread(target=whisper_idle_loop, daemon=True, name="whisper-idle").start()
 
 
 def stt_prompt(lang="ru"):
@@ -6392,7 +7415,11 @@ def voice_sleep(why=""):
 
 def talk_warm():
     """открыли шар: видеокарту — разговору. Рисовалку и большие модели убрать; модель разговора, распознавание и голос — загрузить
-    и держать (30 минут простоя модель, 5 минут — голос)"""
+    и держать (30 минут простоя модель, 5 минут — голос). cpu-whisper тоже начинает грузиться, пока человек говорит."""
+    if STATE.get("game"):
+        return
+    whisper_arm()
+
     def go():
         TALK_WARM["done"] = False
         comfy_sleep()
@@ -6427,8 +7454,7 @@ def talk_warm():
             log("голос: модель разговора не загрузилась —", e)
         th.join(120)
         TALK_WARM["done"] = True
-    if not STATE.get("game"):
-        threading.Thread(target=go, daemon=True, name="talk-warm").start()
+    threading.Thread(target=go, daemon=True, name="talk-warm").start()
 
 
 STT_JUNK = re.compile(r"^(продолжение следует|субтитры[^.]*|спасибо за просмотр|редактор субтитров[^.]*)[.!…]*$", re.I)
@@ -6466,11 +7492,15 @@ def stt(audio, mode=None, lang="ru"):
             ac = min(1500, int(dur * 50) + 160)
             out = _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "en" if lang == "en" else "ru", "-nt", "-np", "-bs", "1", "-bo", "1", "-ac", str(ac),
                         "--prompt", stt_prompt(lang), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
-        try:
-            if out is None and whisper_server(t):
-                out = stt_server(wav, lang)
-        except Exception as e:
-            log("голос: whisper-server не ответил —", e, "— распознаю по-старому")
+        if out is None:
+            whisper_hold(True)  # пока распознаём — простой и выгрузка этот процесс не трогают
+            try:
+                if whisper_server(t):
+                    out = stt_server(wav, lang)
+            except Exception as e:
+                log("голос: whisper-server не ответил —", e, "— распознаю по-старому")
+            finally:
+                whisper_hold(False)
         # жадный поиск (-bs 1 -bo 1) — в разы быстрее на процессоре; подсказка учит имена
         out = out if out is not None else _run([t["whisper"], "-m", t["model"], "-f", wav, "-l", "en" if lang == "en" else "ru", "-nt", "-np", "-bs", "1", "-bo", "1",
                     "--prompt", stt_prompt(lang), "-t", str(min(12, os.cpu_count() or 4))], timeout=300)
@@ -6749,6 +7779,119 @@ def comfy_start():
 
 
 SERVICES = {"lock": threading.Lock(), "comfy_at": 0.0, "comfy_proc": None}
+# почему ComfyUI сейчас не работает (автор, 08.12: «нужна возможность проверять почему»): что с ним делали последним и когда
+COMFY_STATE = {"why": "boot", "at": time.time()}
+COMFY_TEXT = {  # состояние → строка для человека (самопроверка, /stats; «Приборы» в приложении — свой словарь в web/index.html)
+    "up": "ComfyUI работает",
+    "starting": "ComfyUI запускается",
+    "boot": "ComfyUI спит с запуска — поднимется, когда попросят картинку",
+    "llama": "ComfyUI спит: при Qwen4 видеопамяти на двоих не хватает — поднимется, когда попросят картинку",
+    "slept": "ComfyUI спит: закрыл ради разговора — поднимется, когда попросят картинку",
+    "game": "ComfyUI спит: режим игры",
+    "crashed": "ComfyUI упал при запуске",
+    "stuck": "ComfyUI запускал, но он не ответил",
+    "missing": "ComfyUI не найден",
+}
+
+
+def comfy_mark(why):
+    COMFY_STATE.update(why=why, at=time.time())
+
+
+def _comfy_found():
+    return bool(comfy_desktop()) or os.path.exists(os.path.join(HERE, "ComfyUI", "main.py")) or os.path.exists(COMFY_EXE)
+
+
+def _comfy_errs():
+    """последние ошибки из журналов ComfyUI (своего запуска и Comfy Desktop)"""
+    logs = [os.path.join(HERE, "comfyui.log")]
+    cd = comfy_desktop()
+    if cd:
+        logs.append(os.path.join(os.path.dirname(cd[1]), "logs", "comfyui.log"))
+    for lp in logs:
+        errs = _log_errors(lp)
+        if errs:
+            return errs
+    return []
+
+
+def comfy_status(probe=True):
+    """почему ComfyUI сейчас работает или нет → {state, ok, at, code, err}. state — ключ COMFY_TEXT.
+    ok: True — работает, None — спит нарочно (это не поломка), False — поломка. probe=False — не стучаться в ComfyUI"""
+    st = {"state": "boot", "ok": None, "at": COMFY_STATE["at"], "code": None, "err": ""}
+    if probe and _comfy_ok():
+        st.update(state="up", ok=True)
+        return st
+    p = SERVICES.get("comfy_proc")
+    if p is not None and p.poll() is not None:
+        st.update(state="crashed", ok=False, code=p.returncode, err=" | ".join(_comfy_errs())[:300])
+        return st
+    why = COMFY_STATE["why"]
+    if why == "starting":
+        if time.time() - COMFY_STATE["at"] < 200:
+            st["state"] = "starting"
+        else:
+            st.update(state="stuck", ok=False, err=" | ".join(_comfy_errs())[:300])
+        return st
+    if why == "missing" or not _comfy_found():
+        st.update(state="missing", ok=False)
+        return st
+    st["state"] = why if why in COMFY_TEXT else "boot"
+    return st
+
+
+def comfy_line(st=None):
+    """строка о ComfyUI: состояние, код выхода, время, ошибка из журнала"""
+    st = st or comfy_status()
+    s = COMFY_TEXT.get(st["state"], COMFY_TEXT["boot"])
+    if st.get("code") is not None:
+        s += f" (код {st['code']})"
+    if st["state"] in ("slept", "crashed", "stuck", "starting"):
+        s += ", " + time.strftime("%H:%M", time.localtime(st["at"]))
+    if st.get("err"):
+        s += ". В журнале: " + st["err"]
+    return s
+
+
+def comfy_boot():
+    """COMFY_AT_BOOT=1 в .env — рисовалку сразу при старте (по умолчанию — только когда попросят картинку).
+    При Qwen4 не поднимаю: видеопамяти на двоих не хватает. → True, если запуск начат"""
+    if ENV.get("COMFY_AT_BOOT") != "1":
+        return False
+    if LLM_ENGINE == "llamacpp":
+        comfy_mark("llama")
+        log("службы: COMFY_AT_BOOT=1, но мозг Qwen4 — ComfyUI заранее не поднимаю: видеопамяти на двоих не хватает")
+        return False
+    threading.Thread(target=ensure_comfy, daemon=True, name="comfy-boot").start()
+    return True
+
+
+def comfy_launch_now(chat):
+    """кнопка хозяина «Запустить рисовалку»: при Qwen4 — сначала освободить от него видеокарту (как перед картинкой)"""
+    if _comfy_ok():
+        send(chat, "ComfyUI уже работает.")
+        return
+
+    def go():
+        if not GPU_LOCK.acquire(blocking=False):  # идёт ответ или картинка — не рвём, ждём их конца
+            send(chat, "Видеокарта занята ответом или картинкой — запущу рисовалку, как только они закончатся.")
+            try:
+                GPU_LOCK.acquire_or_busy()
+            except GpuBusy:
+                send(chat, "Видеокарта так и не освободилась — нажми ещё раз через пару минут.")
+                return
+        try:
+            if LLM_ENGINE == "llamacpp" and llama_ok():
+                send(chat, "Освобождаю видеокарту от Qwen4 и запускаю рисовалку. Qwen4 вернётся к следующему вопросу — это пара минут загрузки.")
+                free_llm()
+            else:
+                send(chat, "Запускаю рисовалку (ComfyUI) — это до пары минут.")
+            SERVICES["comfy_at"] = 0.0
+            ok = ensure_comfy()
+        finally:
+            GPU_LOCK.release()
+        send(chat, "🎨 ComfyUI работает." if ok else "❌ " + comfy_line())
+    threading.Thread(target=go, daemon=True, name="comfy-now").start()
 
 
 def comfy_sleep():
@@ -6765,6 +7908,7 @@ def comfy_sleep():
                 pass
         SERVICES["comfy_proc"], SERVICES["comfy_at"] = None, 0.0  # по запросу картинки поднимется сразу
         GPU["img"] = False
+        comfy_mark("slept")
         log("службы: ComfyUI закрыл — видеокарта для разговора")
         return
     if _comfy_ok():
@@ -6800,6 +7944,7 @@ def ensure_comfy(wait=180):
         if not _comfy_ok() and time.time() - SERVICES["comfy_at"] > 300:
             SERVICES["comfy_at"] = time.time()
             how = comfy_start()
+            comfy_mark("starting" if how else "missing")
             log("службы:", f"запускаю {how}" if how else "ComfyUI не найден")
             if not how:
                 return False
@@ -6847,9 +7992,11 @@ def services_boot():
     """при запуске бота: Ollama сама, модель для чата — сразу в видеокарту (первый ответ без минуты ожидания).
     ComfyUI не трогаю: рисовалка поднимается, только когда просят картинку (draw → ensure_comfy) — видеопамять нужна голосу"""
     if STATE.get("game"):
+        comfy_mark("game")
         log("службы: режим игры — Ollama и ComfyUI не трогаю")
         return
     ollama_tune()
+    comfy_boot()
     if LLM_ENGINE == "llamacpp":
         log("мозг: Qwen4-35B-A3B через llama.cpp (LLM_ENGINE=llamacpp), запасной — Gemma")
         llama_kick()
@@ -7133,7 +8280,8 @@ def self_check(fix=True, comfy=True):
     stage("ComfyUI")
     ok = _comfy_ok()
     if not ok and not comfy:
-        line(True, "ComfyUI спит — запустится сам, когда попросят картинку")
+        st = comfy_status(probe=False)
+        line(st["ok"] is not False, comfy_line(st))
     elif not ok and fix and not game:
         stage("жду, пока запустится ComfyUI (до 3 минут)")
         SERVICES["comfy_at"] = 0
@@ -7160,17 +8308,14 @@ def self_check(fix=True, comfy=True):
                 fixed.append("перезапустил зависший ComfyUI")
             else:
                 bad.append("ComfyUI не запускается" + (": " + why[0] if why else " за 3 минуты"))
-    # голос
+    # голос: спящий whisper — не поломка и не повод поднимать его (память нужна кэшу). Загрузится на записи.
     stage("голос")
     t = voice_tools()
     if t:
-        up = whisper_up()
-        if not up and fix and whisper_server(t):
-            fixed.append("перезапустил распознавание голоса")
-            up = True
-        line(up, "голос: синтез и распознавание на месте" + ("" if up else ", whisper-server не поднимается"))
-        if not up:
-            bad.append("whisper-server не поднимается")
+        if whisper_up():
+            line(True, "голос: синтез и распознавание на месте")
+        else:
+            line(True, "голос: синтез на месте, распознавание загрузится с записью")
     else:
         line(None, "голос не установлен (download-voice.bat)")
     # связь
@@ -7363,6 +8508,10 @@ def stats_data():
     d.update(name=NAME, version=CODE_VERSION, on=bool(STATS), now=time.time(), setting=LLM_ENGINE,
              brain={"engine": "llama.cpp" if llama else "ollama", "model": "Qwen4" if llama else cur_model(),
                     "ctx": int(ENV.get("LLAMA_CTX") or 32768) if llama else MAIN_CTX})
+    try:
+        d["comfy"] = comfy_status()
+    except Exception:
+        d["comfy"] = None
     return d
 
 
@@ -7389,6 +8538,8 @@ def stats_view():
             out.append(f"За последние {len(d['hist'])} ответов: в среднем {_f(d['avg_tps'])} ток/с, лучший {_f(d['best_tps'])} ток/с")
         if r["engine"] != b["engine"]:
             out.append(f"Сейчас главный мозг: {b['model']} ({b['engine']}).")
+    if d.get("comfy"):
+        out.append(("🎨 " if d["comfy"]["ok"] else "💤 " if d["comfy"]["ok"] is None else "❌ ") + comfy_line(d["comfy"]))
     if h.get("name"):
         g = f"Видеокарта: {h['name']}"
         if h.get("vram_used_gb") is not None:
@@ -8049,10 +9200,13 @@ def health_loop():
 def set_game(on):
     STATE["game"] = on
     if on:
+        comfy_mark("game")
         free_llm()
         GPU["img"] = True  # чтобы free_comfy точно позвал /free
         free_comfy()
     log("режим игры", "ВКЛ" if on else "выкл")
+    if not on and COMFY_STATE["why"] == "game":
+        comfy_mark("boot")
     if not on:
         BD_EVENT.set()  # продолжить разметку сценария
 
@@ -8719,6 +9873,7 @@ def conv_history(cur, n=20):
 
 def conv_new(chat):
     """«Новый разговор»: текущий остаётся в списке, начинаем пустой"""
+    hands_forget(chat)
     with CONV_LOCK:
         st, slot = conv_store(chat), slot_of(chat)
         if slot.startswith("tg#"):  # в теме Telegram: тема и есть разговор — начинаем его заново, старый уходит в список
@@ -8739,6 +9894,7 @@ def conv_new(chat):
 
 
 def conv_open(chat, cid):
+    hands_forget(chat)
     with CONV_LOCK:
         st, slot = conv_store(chat), slot_of(chat)
         cur = conv_by_id(chat, cid)
@@ -8883,6 +10039,7 @@ def handle(msg):
     lang_seen(frm)
     CUR.kbs = []  # пока не знаю, кто это, — база закрыта
     CUR.owner_ok, CUR.kb_priv = False, False
+    CUR.hands_plan = None
     CUR.chat, CUR.thread = chat, (msg.get("message_thread_id") if msg.get("is_topic_message") or msg.get("forum_topic_created") else None)
     if CUR.thread and not is_app(chat) and perms_of(uid) is not None:
         st = conv_store(chat)
@@ -9006,6 +10163,21 @@ def handle(msg):
         log("раскладка: исправил", said(text))
         send(chat, f"⌨️ Похоже, раскладка была английская. Читаю как: «{fixed}»")
         text, low = fixed, fixed.lower()
+
+    if hands_allowed():  # «да» / «нет» на уже показанный план — раньше команд и разговора
+        yn = hands_yesno(low)
+        hk = chat_key(chat)
+        if hands_pending(hk) and yn is not None:
+            reply = hands_confirm(hk, yn)
+            try:
+                conv_add(chat, "user", text)
+                conv_add(chat, "assistant", reply)
+            except Exception as e:
+                log("руки: историю не записал", type(e).__name__)
+            send(chat, reply, main_kb(uid))
+            return
+        if hands_pending(hk):
+            hands_drop(hk, "другое сообщение")
 
     if cmd == "/lang":  # язык: /lang en, /lang ru или кнопки
         arg = low.split(None, 1)[1].strip() if " " in low else ""
@@ -9172,7 +10344,7 @@ def handle(msg):
     if (is_owner or (p or {}).get("kb")) and module_on("docs") and KB["chunks"] and re.match(r"(разбери|карточк[ау]|выжимк[ау]|сводк[ау])\s+(по\s+)?(тендер|документ|договор|смет|аукцион|контракт)", low):
         card_show(chat, text)
         return
-    if (is_owner or (p or {}).get("kb")) and re.fullmatch(r"(стоп|останови|прекрати|пауза)( разметк[уаи]| размечать)[.!]?", low):
+    if (is_owner or (p or {}).get("kb")) and module_on("scenes") and re.fullmatch(r"(стоп|останови|прекрати|пауза)( разметк[уаи]| размечать)[.!]?", low):
         was = bd_stop()
         send(chat, ("⏸ Разметку остановил. Что успел — сохранено, продолжить — «разметка»." if was else "Разметка и так не идёт."), main_kb(uid))
         return
@@ -9404,16 +10576,25 @@ def handle(msg):
                 speaker.feed(t)  # готовое предложение — сразу в голос
             return _s(t, thinking)
         stream.final, stream.mid = _stream.final, None
+    # В подсказке остаётся то, что в одном разговоре не меняется от хода к ходу: кто говорит, строка про поиск
+    # (она гаснет отдельно только на ходе с закрытыми документами), голосовая приписка, дата. Каждый ход другая
+    # только выдержка из базы и поиск заранее — они в хвосте, иначе кэш префикса не срабатывает.
+    msgs = chat_messages(sysmsg, c["history"], kb_msg)
+    use_hands = hands_allowed() and hands_wanted(text, chat)
+    if use_hands:
+        c["hands"] = True  # следующие реплики этого разговора тоже с руками, пока не «Новый разговор»
     try:
         talk = bool(msg.get("_talk"))  # в разговоре не размышляем и не пишем простыней — ждать голосом долго
         # нашлись документы — тоже без размышления: проверка на документах (test_docs) — Gemma сразу 100% за ~3 с,
         # с размышлением 93% за ~12 с; ответ из документа — это найти и пересказать, а не рассуждать
-        answer = chat_answer([{"role": "system", "content": sysmsg}] + ([{"role": "system", "content": kb_msg}] if kb_msg else [])
-                             + c["history"], STATE["think"] and not talk and not kb_msg, search,
-                             num_predict=(900 if exact else 400) if talk else None,
+        answer = chat_answer(msgs, STATE["think"] and not talk and not kb_msg, search,
+                             num_predict=None if use_hands else ((900 if exact else 400) if talk else None),
                              model=chat_model,  # голос: Qwen4 (llama-server) или, если он лёг, TALK_MODEL; точные данные — основная
                              num_ctx=TALK_CTX if talk and not exact else MAIN_CTX,
-                             on_text=stream) or "…"
+                             on_text=stream, hands=use_hands) or "…"
+        plan = getattr(CUR, "hands_plan", None)
+        if plan and "Жду «да»" not in answer:
+            answer = (answer.rstrip() + "\n\n" + plan).strip()
     except TalkStopped:
         busy.set()
         if speaker:
@@ -9427,7 +10608,7 @@ def handle(msg):
     log(">> ответ за", round(time.time() - t0), "c")
     for h in c["history"]:  # картинки держим только в текущем вопросе — они тяжёлые
         h.pop("images", None)
-    c["deep"] = {"messages": [{"role": "system", "content": sysmsg}] + ([{"role": "system", "content": kb_msg}] if kb_msg else []) + list(c["history"]),
+    c["deep"] = {"messages": msgs,
                  "search": search and not getattr(CUR, "kb_priv", False), "ident": ident,
                  "priv": bool(getattr(CUR, "kb_priv", False))}
     c["history"].append({"role": "assistant", "content": answer})
@@ -9532,7 +10713,7 @@ def handle_button(q):
         except Exception as e:
             send(chat, f"Комната ИИ не ответила: {e}")
         return
-    if data.startswith("scn:") and (is_owner or p.get("kb")):
+    if data.startswith("scn:") and module_on("scenes") and (is_owner or p.get("kb")):
         ref = CITES.get("s" + data[4:])
         if ref and kb_ok(ref.rsplit("|", 1)[0]):
             d_, o_ = ref.rsplit("|", 1)
@@ -9540,7 +10721,7 @@ def handle_button(q):
         else:
             send(chat, "Список устарел — спроси сцену заново: «сцена 2-14».")
         return
-    if data.startswith("exp:") and (is_owner or p.get("kb")):
+    if data.startswith("exp:") and module_on("scenes") and (is_owner or p.get("kb")):
         _, fmt, k = (data.split(":") + ["", ""])[:3]
         f = EXPORTS.get(k)
         err = export_send(chat, fmt, f) if f is not None else "Кнопка устарела — спроси список сцен заново."
@@ -9796,12 +10977,16 @@ def handle_button(q):
         k = data[4:]
         if k in ("think", "search", "enhance", "voice_reply"):
             STATE[k] = not STATE[k]
+        if k == "brain":
+            brain_toggle(chat)
         if k == "voice":
             names = list(VOICES)
             STATE["voice"] = names[(names.index(STATE["voice"]) + 1) % len(names)] if STATE["voice"] in names else names[0]
             threading.Thread(target=say, args=(chat, f"Привет, это голос {VOICES[STATE['voice']]}. Так я буду отвечать."), daemon=True).start()
         if k == "game":
             set_game(not STATE["game"])
+        if k == "comfy":
+            comfy_launch_now(chat)
         if k == "fleet":
             set_env("FLEET_REPORT", "0" if ENV.get("FLEET_REPORT", "1") != "0" else "1")
         if k == "route":
@@ -10440,14 +11625,7 @@ def main():
     except Exception:
         log("приложение не запустилось:", traceback.format_exc())
 
-    def voice_warm():  # модель распознавания — в память заранее, чтобы первое голосовое не ждало загрузки
-        t = voice_tools()
-        if t:
-            try:
-                whisper_server(t)
-            except Exception as e:
-                log("голос: whisper-server не стартовал", e)
-    threading.Thread(target=voice_warm, daemon=True).start()
+    threading.Thread(target=whisper_boot, daemon=True, name="whisper-boot").start()
     threading.Thread(target=health_loop, daemon=True).start()
     threading.Thread(target=announce_update, daemon=True).start()
 

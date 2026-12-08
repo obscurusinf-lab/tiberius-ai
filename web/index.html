@@ -216,6 +216,11 @@ footer { background: var(--bg); padding: 0 0 calc(env(safe-area-inset-bottom) + 
 .prbcard .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .prbcard .acts a, .prbcard .acts button { min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--text); font: inherit; font-size: 14px; text-decoration: none; }
 .prbcard .acts .main { background: var(--accent-2); color: var(--on); border-color: transparent; font-weight: 600; }
+/* приборы двигаются за шапку; ↻ и ✕ не тащат окно */
+#pribory .fl-head { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pribory .fl-head button { cursor: pointer; touch-action: manipulation; }
+#pribory.prb-drag .fl-head { cursor: grabbing; }
+#pribory .fl-in.prb-moved { right: auto; bottom: auto; margin: 0; max-width: none; animation: none; }
 /* схема клиентов (только у администратора-разработчика) */
 .fleet { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
 .fleet.open { display: block; }
@@ -648,6 +653,7 @@ function perfHtml(ev) {  // «Qwen4 · 72 ток/с» под ответом — 
   return `<div class="perf">${esc(p.model || "")} · ${tps} ток/с</div>`;
 }
 function setLang(l, t) {  // выбрали язык (/lang): страница перезагрузится на нём; русский — как раньше
+  if (/(?:^|;\s*)wlang=en(?:;|$)/.test(document.cookie)) return;  // язык задало окно программы; /lang в Telegram не трогаем
   if (t) { if (t <= +(store.get("tib.langt") || 0)) return; store.set("tib.langt", t); }
   if (!l || l === (window.TI_LANG || "ru") || sessionStorage.getItem("tib.langtry") === l) return;
   sessionStorage.setItem("tib.langtry", l);
@@ -920,16 +926,23 @@ const fmtT = v => !v ? "—" : v >= 100 ? String(Math.round(v)) : v.toFixed(1);
 const fmtS = v => v > 0 ? v.toFixed(1) : "—";
 const fmtN = v => (v || v === 0) && v !== null ? String(v) : "—";
 async function openPribory() {
+  resetPriboryPlace();  // каждый раз с того же места, куда встаёт без перетаскивания
   $("pribory").classList.add("open");
   if (!PRB) $("prbBody").innerHTML = '<div class="fl-note">Загружаю приборы…</div>';
   await loadPribory();
   clearInterval(PRBT); PRBT = setInterval(() => $("pribory").classList.contains("open") ? loadPribory() : clearInterval(PRBT), 3000);  // новые ответы — сами
 }
-function closePribory() { $("pribory").classList.remove("open"); clearInterval(PRBT); }
+function closePribory() { $("pribory").classList.remove("open"); clearInterval(PRBT); resetPriboryPlace(); }
 async function loadPribory() {
   try { PRB = await api("api/stats"); drawPribory(); }
   catch (e) { if (!PRB) $("prbBody").innerHTML = `<div class="fl-note">${esc(e.message || "Не загрузилось")}</div>`; }
 }
+const PRB_COMFY = {
+  up: "работает", starting: "запускается", boot: "спит с запуска — поднимется, когда попросят картинку",
+  llama: "спит: при Qwen4 видеопамяти на двоих не хватает — поднимется, когда попросят картинку",
+  slept: "спит: закрыл ради разговора — поднимется, когда попросят картинку", game: "спит: режим игры",
+  crashed: "упал при запуске", stuck: "запускал, но он не ответил", missing: "не найден",
+};
 function prbRow(k, v) { return `<div class="prb-row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`; }
 function prbBar(used, total) {
   if (!(total > 0) || used === null || used === undefined) return "";
@@ -968,6 +981,16 @@ function drawPribory() {
   } else html += prbRow("Видеокарта", "нет данных (nvidia-smi не найден)");
   if (h.ram_total_gb) html += prbRow("Оперативка, ГБ", `${fmtN(h.ram_used_gb)} / ${fmtN(h.ram_total_gb)}`) + prbBar(h.ram_used_gb, h.ram_total_gb);
   html += '</div>';
+  const cf = d.comfy;  // рисовалка: работает, спит нарочно или сломалась — и почему (bot.py comfy_status)
+  if (cf) {
+    html += '<div class="prb-sec">Рисовалка (ComfyUI)</div><div class="prb-rows">'
+      + prbRow("Состояние", (cf.ok ? "✅ " : cf.ok === false ? "❌ " : "💤 ") + (PRB_COMFY[cf.state] || cf.state));
+    if (["slept", "crashed", "stuck", "starting"].includes(cf.state) && cf.at)
+      html += prbRow("С какого времени", new Date(cf.at * 1000).toLocaleTimeString(window.TI_LANG === "en" ? "en-GB" : "ru-RU", { hour: "2-digit", minute: "2-digit" }));
+    if (cf.code !== null && cf.code !== undefined) html += prbRow("Код выхода", String(cf.code));
+    if (cf.err) html += prbRow("В журнале", cf.err);
+    html += '</div>';
+  }
   const hist = d.hist || [];
   if (hist.length) html += '<div class="prb-sec">Скорость ответа, последние ответы</div>' + prbChart(hist)
     + `<div class="prb-legend"><span><i style="background:${PRBC["llama.cpp"]}"></i>llama.cpp</span><span><i style="background:${PRBC.ollama}"></i>Ollama</span></div>`;
@@ -1038,6 +1061,80 @@ $("prbBody").addEventListener("click", e => { if (e.target.closest("#prbCardBtn"
 $("prbX").addEventListener("click", closePribory);
 $("prbR").addEventListener("click", loadPribory);
 $("sheetStats").addEventListener("click", () => { closeSheet(); openPribory(); });
+// окно едет за шапку (мышь на компьютере, палец на телефоне). Кнопки не тащат. За край видимого экрана не уезжает.
+function resetPriboryPlace() {
+  const box = $("pribory").querySelector(".fl-in");
+  $("pribory").classList.remove("prb-drag");
+  box.classList.remove("prb-moved");
+  ["left", "top", "right", "bottom", "width", "height", "margin", "animation"].forEach(k => box.style[k] = "");
+}
+(function () {
+  const root = $("pribory"), box = root.querySelector(".fl-in"), head = root.querySelector(".fl-head");
+  let drag = null;
+  const view = () => window.visualViewport
+    ? { x: window.visualViewport.offsetLeft, y: window.visualViewport.offsetTop, w: window.visualViewport.width, h: window.visualViewport.height }
+    : { x: 0, y: 0, w: innerWidth, h: innerHeight };
+  // окно целиком внутри экрана; если оно крупнее экрана — прижато к краю и дальше не уезжает
+  const clamp = (pos, size, origin, limit) => {
+    const max = origin + limit - size;
+    return max >= origin ? Math.min(max, Math.max(origin, pos)) : Math.min(origin, Math.max(max, pos));
+  };
+  const place = (left, top, w, h) => {
+    const b = view();
+    box.style.left = clamp(left, w, b.x, b.w) + "px";
+    box.style.top = clamp(top, h, b.y, b.h) + "px";
+  };
+  const pin = r => {
+    // сначала запоминаем, где окно видно: у центрированной панели left в стиле — не то же, что на экране
+    box.style.animation = "none";
+    box.classList.add("prb-moved");
+    box.style.left = r.left + "px";
+    box.style.top = r.top + "px";
+    box.style.width = r.width + "px";
+    box.style.height = r.height + "px";
+    box.style.margin = "0";
+    box.style.right = "auto";
+    box.style.bottom = "auto";
+  };
+  head.addEventListener("pointerdown", e => {
+    if (!root.classList.contains("open") || e.button !== 0 || e.target.closest("button, a")) return;
+    const r = box.getBoundingClientRect();
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, l: r.left, t: r.top, w: r.width, h: r.height, on: false };
+    try { head.setPointerCapture(e.pointerId); } catch {}
+  });
+  head.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!root.classList.contains("open")) { drag = null; root.classList.remove("prb-drag"); return; }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (dx * dx + dy * dy < 16) return;  // лёгкое дрожание пальца — ещё не перетаскивание
+      drag.on = true;
+      root.classList.add("prb-drag");
+      box.style.animation = "none";
+      const r = box.getBoundingClientRect();
+      pin(r);
+      drag.l = r.left; drag.t = r.top; drag.w = r.width; drag.h = r.height;
+    }
+    place(drag.l + dx, drag.t + dy, drag.w, drag.h);
+    e.preventDefault();
+  }, { passive: false });
+  const end = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const id = drag.id;
+    drag = null;
+    root.classList.remove("prb-drag");
+    try { head.releasePointerCapture(id); } catch {}
+  };
+  head.addEventListener("pointerup", end);
+  head.addEventListener("pointercancel", end);
+  const reclamp = () => {
+    if (!box.classList.contains("prb-moved") || !root.classList.contains("open")) return;
+    const r = box.getBoundingClientRect();
+    place(r.left, r.top, r.width, r.height);
+  };
+  addEventListener("resize", reclamp);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", reclamp);
+})();
 document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if ($("prbCard").classList.contains("open")) $("prbCard").classList.remove("open"); else if ($("pribory").classList.contains("open")) closePribory(); });
 $("fleet").addEventListener("click", e => { if (e.target.id === "fleet") $("fleet").classList.remove("open"); });
 function sysMsg(t) { const d = document.createElement("div"); d.className = "sys"; d.textContent = t; $("log").appendChild(d); toBottom(true); }
@@ -1104,6 +1201,7 @@ function clearAttach() { attach = null; $("att").style.display = "none"; grow();
 let rec = null, recChunks = [], recT0 = 0, recTimer = null;
 $("mic").addEventListener("click", async () => {
   if (rec) { rec.stop(); return; }
+  api("api/voice/warm", {}).catch(() => {});  // распознавание грузится, пока человек говорит
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";

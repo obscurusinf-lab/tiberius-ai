@@ -7,7 +7,7 @@ B.STATE["game"] = False
 json.dump({str(GUEST): {"name": "Гость", "perms": {"chat": True}}}, open(os.path.join(D, "users.json"), "w"), ensure_ascii=False)
 owner_data = ['app:me', f'appw:{GUEST}', 'deny:2002', 'health', 'inv', 'inv:all', 'inv:chat', 'inv:draw', 'kb:sync', 'model:auto',
  'model:qwen3.5:9b', f'perm:{GUEST}:draw', f'perm:{GUEST}:kb', f'perm:{GUEST}:search', 'set:enhance', 'set:game', 'set:models', 'set:route',
- 'set:search', 'set:think', 'set:voice', f'user:{GUEST}', 'users', 'diag', 'game:on', 'game:off', f'allow:{STRANGER}', f'allow:{GUEST}:all',
+ 'set:search', 'set:think', 'set:voice', 'set:brain', f'user:{GUEST}', 'users', 'diag', 'game:on', 'game:off', f'allow:{STRANGER}', f'allow:{GUEST}:all',
  'kbdel:0', 'kbdel:x', 'upd', 'upd:go', 'supd', 'supd:go', 'ms', 'msdeep', 'conv:del:x', 'deep', 'swap:q', f'scope:{GUEST}', f'scopet:{GUEST}:all', f'scopet:{GUEST}:new', f'scopet:{GUEST}:0']
 before = (json.dumps(B.load_users(), sort_keys=True), json.dumps(B.STATE, sort_keys=True, default=str), open(B.OWNER_FILE).read())
 leaks = []

@@ -96,6 +96,67 @@ check("статус: старая версия", st(version="1.0.0")[0] == "warn
 B.STUDIO, B.FLEET_URL = False, "http://127.0.0.1:9/x"
 check("отчёт у автора не отправляется", B.fleet_send() is False)
 
+# STUDIO: разбор сцен выключен, пока его явно не включили. Без STUDIO — как раньше.
+def fresh():
+    B._PROF["mt"] = object()
+    return B.profile()
+
+
+if os.path.exists(B.PROFILE_FILE):
+    os.remove(B.PROFILE_FILE)
+fresh()
+B.STUDIO = True
+check("студия без профиля: сцены выкл, остальные вкл", not B.module_on("scenes") and B.module_on("docs") and B.module_on("draw") and B.module_on("search"))
+t = said(run("студия /breakdown", B.handle, msg(OWNER, "/breakdown")))
+check("студия: /breakdown не запускает разбор", "Сценариев в базе нет" not in t and "Разметка" not in t, t[:240])
+t = said(run("студия сцена", B.handle, msg(OWNER, "сцена 1-1")))
+check("студия: карточки сцены нет", "🎬" not in t and "в сценариях нет" not in t, t[:200])
+t = said(run("студия стоп", B.handle, msg(OWNER, "стоп разметка")))
+check("студия: «стоп разметка» молчит про разбор", "Разметк" not in t, t[:200])
+write({"modules": {"docs": True, "draw": False}})
+fresh()
+check("студия: ключа scenes нет — выкл", not B.module_on("scenes") and B.module_on("docs") and not B.module_on("draw"))
+write({"modules": {"scenes": True}})
+fresh()
+check("студия: явное scenes true — вкл", B.module_on("scenes") is True)
+t = said(run("студия /breakdown явно", B.handle, msg(OWNER, "/breakdown")))
+check("студия с явным включением: команда жива", "Сценариев в базе нет" in t, t[:240])
+write({"modules": {"scenes": False}})
+fresh()
+check("студия: явное scenes false — выкл", B.module_on("scenes") is False)
+os.remove(B.PROFILE_FILE)
+fresh()
+B.STUDIO = False
+check("без STUDIO и без профиля сцены вкл", B.module_on("scenes") and B.module_on("docs"))
+t = said(run("без STUDIO /breakdown", B.handle, msg(OWNER, "/breakdown")))
+check("без STUDIO /breakdown как раньше", "Сценариев в базе нет" in t, t[:240])
+_sc, _bd, _chat = B.scenes_count, B.bd_docs, B.ollama_chat
+B.scenes_count = lambda: 3
+B.bd_docs = lambda: ["demo/script.txt"]
+_got = {}
+
+
+def _cap(messages, think=False, tools=None, **kw):
+    _got["tools"] = [t["function"]["name"] for t in (tools or [])]
+    _got["hint"] = "script_scenes" in " ".join(m.get("content", "") for m in messages if m.get("role") == "system")
+    return {"content": "ок", "tool_calls": []}
+
+
+B.ollama_chat = _cap
+B.STUDIO = True
+B.chat_answer([{"role": "user", "content": "где пистолет"}], False)
+check("студия: инструмент script_scenes не предлагается", "script_scenes" not in _got["tools"] and not _got["hint"], str(_got))
+write({"modules": {"scenes": True}})
+fresh()
+B.chat_answer([{"role": "user", "content": "где пистолет"}], False)
+check("студия с явным включением: инструмент есть", "script_scenes" in _got["tools"] and _got["hint"], str(_got))
+os.remove(B.PROFILE_FILE)
+fresh()
+B.STUDIO = False
+B.chat_answer([{"role": "user", "content": "где пистолет"}], False)
+check("без STUDIO: инструмент script_scenes есть", "script_scenes" in _got["tools"] and _got["hint"], str(_got))
+B.scenes_count, B.bd_docs, B.ollama_chat = _sc, _bd, _chat
+
 print("ПРОФИЛЬ: провалов", len(FAIL))
 for f in FAIL:
     print("  ✗", f)

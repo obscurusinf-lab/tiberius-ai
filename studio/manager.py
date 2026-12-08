@@ -532,6 +532,28 @@ def svc_ctl(d, cmd):
     open(os.path.join(d, "supervisor.ctl"), "w").write(cmd)
 
 
+def helper_dirs(d):
+    """папки, где лежат серверы этой установки: llama-server (мозг Qwen4), whisper-server, GigaAM, голос"""
+    env = read_env(d)
+    out = []
+    for x in [d] + [env[k] for k in ("LLAMA_DIR", "GIGAAM_DIR") if env.get(k)]:
+        x = x if re.match(r"^[A-Za-z]:[\\/]", x) else os.path.abspath(x)
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def helper_kill_ps(d):
+    """PowerShell: закрыть серверы этой установки, которые бот запускает отдельными процессами и которые
+    переживают остановку бота — llama-server (Qwen4 держит ~15 ГБ оперативки), whisper-server, tts_server/GigaAM.
+    Только из папок этой установки: чужие llama-server не трогаю"""
+    q = [x.replace("'", "''") for x in helper_dirs(d)]
+    ours = " -or ".join(f"$p -like '{x}*' -or $c -like '*{x}*'" for x in q)
+    return ("Get-CimInstance Win32_Process | Where-Object { $p = [string]$_.ExecutablePath; $c = [string]$_.CommandLine; "
+            f"(($_.Name -in 'llama-server.exe','whisper-server.exe') -or ($c -match 'tts_server\\.py|gigaam')) -and ({ours}) }} | "
+            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+
+
 def svc_stop(d, gpu=False):
     if pid_alive(sup_pid(d)):
         svc_ctl(d, "stop")
@@ -539,6 +561,13 @@ def svc_stop(d, gpu=False):
             time.sleep(0.5)
             if not pid_alive(sup_pid(d)):
                 break
+    # бот остановлен — его серверы без него не нужны, а Qwen4 держит видеокарту и ~15 ГБ оперативки (автор, 08.12:
+    # «включил тихий режим — из оперативки модель не выгрузилась»)
+    if I.OS == "windows":
+        I.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", helper_kill_ps(d)], timeout=60)
+    else:
+        for x in helper_dirs(d):
+            I.run(["pkill", "-f", re.escape(os.path.join(x, "")) + ".*(llama-server|whisper-server|tts_server[.]py)"])
     if gpu and I.OS == "windows":  # как stop-all.bat: освободить видеокарту
         q = d.replace("'", "''")
         I.run(["powershell", "-NoProfile", "-Command",

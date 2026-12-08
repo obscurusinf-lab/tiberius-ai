@@ -64,7 +64,7 @@ class Ollama(Base):
             return self.out({"embeddings": [[((hash(t) >> i) & 7) / 7 + 0.01 for i in range(16)] for t in inp]})
         if p.startswith("/api/chat"):  # TIMINGS — цифры скорости, как у настоящей Ollama (приборы)
             msgs = j.get("messages") or []
-            last = (msgs[-1].get("content") if msgs else "") or ""
+            last = asked(msgs)
             if j.get("format") or "JSON" in json.dumps(msgs, ensure_ascii=False)[-3000:]:
                 txt = json.dumps({"route": "chat", "prompt": "a cat in a space helmet", "answer": "ок" if LANG == "ru" else "ok", "tags": [],
                                   "title": "Тест" if LANG == "ru" else "Test"}, ensure_ascii=False)
@@ -89,6 +89,15 @@ class Ollama(Base):
         if p.startswith("/api/show"):
             return self.out({"details": {"parameter_size": "12B"}, "capabilities": ["completion", "vision"]})
         self.out({})
+
+
+def asked(msgs):
+    """что «ответить»: вопрос человека. Выдержка из базы и поиск заранее — второе пользовательское сообщение
+    в хвосте; раньше они были в системном, и последним шёл вопрос. Берём его, чтобы заглушка вела себя как раньше."""
+    texts = [(m.get("role"), m.get("content")) for m in msgs or [] if isinstance(m.get("content"), str)]
+    if len(texts) >= 2 and texts[-1][0] == "user" and texts[-2][0] == "user":
+        return texts[-2][1]
+    return texts[-1][1] if texts else ""
 
 
 HIST = {}

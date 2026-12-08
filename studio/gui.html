@@ -1267,10 +1267,23 @@ async function chatHere() {  // чат своего сервера: остано
   };
   if (v.starting) setTimeout(() => { if (!gone(g)) chatHere(); }, 5000);
 }
+function frameUrl(url) {
+  // английское окно передаёт язык встроенному чату; русское снимает его (?win=0), сама страница как раньше
+  try {
+    const u = new URL(url, location.href);
+    const en = localStorage.getItem("tib.lang") === "en";
+    u.searchParams.delete("lang");
+    u.searchParams.delete("win");
+    if (en) { u.searchParams.set("lang", "en"); u.searchParams.set("win", "1"); }
+    else u.searchParams.set("win", "0");
+    return u.href;
+  } catch (e) { return url; }
+}
+window.frameUrl = frameUrl;
 function chatView(url) {
   enter();
   hideDock(); $("#main").classList.add("chat");
-  $("#main").innerHTML = `<iframe class="chatframe" src="${esc(url)}" allow="clipboard-read; clipboard-write; microphone"></iframe>`;
+  $("#main").innerHTML = `<iframe class="chatframe" src="${esc(frameUrl(url))}" allow="clipboard-read; clipboard-write; microphone"></iframe>`;
 }
 function rail() {
   $("#where").textContent = S.mode === "wizard" ? "установка" : "";  // под логотипом — только во время установки
@@ -1787,7 +1800,7 @@ function finish(st) {
     document.querySelectorAll(".copy").forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.dataset.c); b.textContent = "Скопировано"; });
   }
   dock(`<div class="sum">${st.dry ? "Пробный прогон" : "Установка"} завершён${st.dry ? "" : "а"}</div>${st.dry ? `<button class="btn main" id="back">К настройкам проекта</button>` : `<button class="btn" id="mgr">Готово</button><button class="btn main" id="open">Открыть приложение</button>`}`);
-  if (st.dry) $("#back").onclick = () => go(2); else { $("#open").onclick = () => window.open(r.url, "_blank"); $("#mgr").onclick = () => { S.inst = null; home(); }; }
+  if (st.dry) $("#back").onclick = () => go(2); else { $("#open").onclick = () => window.open(frameUrl(r.url), "_blank"); $("#mgr").onclick = () => { S.inst = null; home(); }; }
 }
 function dock(html) { const d = $("#dock"); d.innerHTML = html; d.classList.remove("hide"); }
 async function qrBox(login, name) {  // вход с телефона: навести камеру на код — и в чате, без логина и пароля
@@ -1893,7 +1906,7 @@ async function overview() {
   $("#chat").onclick = async () => {
     let v = {}; try { v = await api("svc", {dir: x.dir}); } catch {}
     if (!v.running) return alertBox(v.starting ? "Tiberius ещё запускается — подождите полминуты." : "Tiberius не запущен — нажмите «Запустить» в карточке «Состояние».");
-    let r; try { r = await api("open_app", {url: x.local}); } catch { r = {}; } if (!r.ok) window.open(x.local, "_blank"); };
+    let r; try { r = await api("open_app", {url: frameUrl(x.local)}); } catch { r = {}; } if (!r.ok) window.open(frameUrl(x.local), "_blank"); };
   svcCard(x);
   try {
     const u = await api("code_status", {dir: x.dir});
@@ -2086,7 +2099,7 @@ async function remoteInto(g, after) {
       ${status(r, r => !r.server_ok ? "Сервер не ответил: " + esc(r.error || "") : r.online ? "Этот компьютер на связи с сервером." : after ? "Tiberius перезапускается и подключается — 20–30 секунд." : "Этот компьютер не ходит на сервер: Tiberius не запущен или нет интернета.")}
       ${r.configured ? `<div class="card"><div class="k">Отключить</div><div class="s" style="margin-top:0">Останется только сеть студии. Подключить обратно — тем же ключом.</div><button class="btn" id="off" style="margin-top:12px;padding:9px 16px">Отключить</button></div>` : ""}</div>`;
     copyBtns(el());
-    $("#op").onclick = () => window.open(r.url, "_blank");
+    $("#op").onclick = () => window.open(frameUrl(r.url), "_blank");
     $("#re").onclick = () => remoteInto(g);
     if ($("#off")) $("#off").onclick = async () => { if (!confirm("Отключить доступ из интернета?")) return; try { await api("remote_off", {dir: S.inst.dir}); remoteInto(g); } catch (e) { alertBox(e.message); } };
     if (after && r.server_ok && !r.online && after < 8) setTimeout(() => { if (!gone(g)) remoteInto(g, after + 1); }, 5000);

@@ -43,12 +43,27 @@ CTYPE = {".html": "text/html; charset=utf-8", ".json": "application/manifest+jso
          ".js": "application/javascript; charset=utf-8"}
 
 
+def _cookie(headers, name):
+    m = re.search(r"(?:^|;\s*)" + re.escape(name) + r"=(\w*)", headers.get("cookie", ""))
+    return m.group(1) if m else ""
+
+
+def window_lang(q, headers):
+    """en — английский попросило окно программы (?win=1 или кука wlang). ?win=0 — окно по-русски, куку не смотреть.
+    Пусто — как раньше: /lang человека. В lang.json это не пишется."""
+    win = (q.get("win") or [""])[0]
+    if win == "0":
+        return ""
+    if win == "1":
+        return "en"
+    v = getattr(B, "norm_lang", lambda x: "")(_cookie(headers, "wlang"))
+    return "en" if v == "en" else ""
+
+
 def page_lang(q, headers):
-    """язык страницы: ?lang= (после выбора /lang) → кука tlang → LANG из .env. Русский — страница байт в байт как была."""
-    v = (q.get("lang") or [""])[0]
-    if not v:
-        m = re.search(r"(?:^|;\s*)tlang=(\w+)", headers.get("cookie", ""))
-        v = m.group(1) if m else ""
+    """язык страницы: ?lang= (после выбора /lang) → язык окна программы → кука tlang → LANG из .env.
+    Русский без этих сигналов — страница байт в байт как была."""
+    v = (q.get("lang") or [""])[0] or window_lang(q, headers) or _cookie(headers, "tlang")
     return getattr(B, "norm_lang", lambda x: "")(v) or getattr(B, "LANG", "ru")
 
 
@@ -590,8 +605,22 @@ JOBC = threading.Condition()
 
 
 def run_bot(fn, arg, uid):
-    """В очередь чата app:<uid> — по порядку внутри чата, параллельно с другими (видеокарта — по очереди)"""
-    B.submit(f"app:{uid}", fn, arg)
+    """В очередь чата app:<uid> — по порядку внутри чата, параллельно с другими (видеокарта — по очереди).
+    Английское окно (CUR.win_req на этом запросе) просит английский ответ только у встроенного чата."""
+    win = getattr(B.CUR, "win_req", "") if hasattr(B, "CUR") else ""
+    if win != "en":
+        win = ""
+
+    def go(a, _fn=fn, _win=win):
+        try:
+            if hasattr(B, "CUR"):
+                B.CUR.win_lang = _win
+            return _fn(a)
+        finally:
+            if hasattr(B, "CUR"):
+                B.CUR.win_lang = ""
+
+    B.submit(f"app:{uid}", go, arg)
 
 
 def fake_from(u):
@@ -623,6 +652,8 @@ def api(method, path, q, headers, body):
     if B.perms_of(uid) is None:
         return 403, {"error": "Доступ к Тиберию закрыт."}
     chat = f"app:{uid}"
+    if hasattr(B, "CUR"):
+        B.CUR.win_req = window_lang(q, headers)  # язык окна — только этот запрос; /lang в Telegram не трогаем
     if path == "api/me":
         kb = B.main_kb(uid)
         _p = B.perms_of(uid) or {}
@@ -632,11 +663,13 @@ def api(method, path, q, headers, body):
                      "room": bool(B.is_admin(uid) and getattr(B, "ISSUE_TOKEN", "")),
                      "stats": bool(B.is_admin(uid) and hasattr(B, "stats_data")),  # экран «Приборы» — только хозяину  # комната ИИ (issue #3) — только у автора  # шар разговора спрятан: на 12 ГБ живого разговора не выходит (1.4.57)
                      "menu": [[b["text"] for b in row] for row in kb["keyboard"]],
-                     "lang": B.lang_of(chat) if hasattr(B, "lang_of") else "ru"}  # язык человека (/lang): страница сама перейдёт на него
+                     "lang": window_lang(q, headers) or (B.lang_of(chat) if hasattr(B, "lang_of") else "ru")}  # /lang человека; окно программы (wlang) — только встроенный чат
     if path in ("api/scene", "api/scene/tag"):  # панель сцены: одна на все кнопки «Сцена N», листание, проверка меток
         p = B.perms_of(uid) or {}
         if not (B.is_admin(uid) or p.get("kb")):
             return 403, {"error": "Нет доступа к базе."}
+        if not B.module_on("scenes"):
+            return 403, {"error": "Разбор сцен на этой установке выключен."}
         B.CUR.kbs = B.kb_scope(uid, p)  # песочница гостя — и в этом потоке
         B.CUR.owner_ok = B.is_admin(uid)  # приложение — личное: хозяину видны и закрытые документы
         try:
@@ -652,6 +685,8 @@ def api(method, path, q, headers, body):
         p = B.perms_of(uid) or {}
         if not (B.is_admin(uid) or p.get("kb")):
             return 403, {"error": "Нет доступа к базе."}
+        if not B.module_on("scenes"):
+            return 403, {"error": "Разбор сцен на этой установке выключен."}
         B.CUR.kbs = B.kb_scope(uid, p)
         B.CUR.owner_ok = B.is_admin(uid)
         try:
@@ -769,6 +804,10 @@ def api(method, path, q, headers, body):
         run_bot(B.handle, {"chat": {"id": chat}, "from": fake_from(u), "message_id": mid,
                            "document": {"file_id": fid, "file_name": name, "file_size": len(data), "mime_type": "application/octet-stream"}}, uid)
         return 200, {"ok": True, "mid": mid}
+    if path == "api/voice/warm" and method == "POST":  # нажали микрофон: грузить распознавание, пока идёт запись
+        if hasattr(B, "whisper_arm"):
+            B.whisper_arm()
+        return 200, {"ok": True}
     if path == "api/talk/warm" and method == "POST":  # открыли шар: видеокарту — голосу, рисовалку — спать
         if hasattr(B, "talk_warm"):
             B.talk_warm()
@@ -894,6 +933,8 @@ def respond(method, raw_path, headers, body_bytes):
         r = play(path)
         if r:
             return r
+    if path == "work.html" and not B.module_on("scenes"):
+        return 404, {"Content-Type": "text/plain; charset=utf-8"}, "Разбор сцен на этой установке выключен.".encode()
     if path in STATIC and method in ("GET", "HEAD"):
         fn = os.path.join(WEB, STATIC[path])
         try:
@@ -911,7 +952,14 @@ def respond(method, raw_path, headers, body_bytes):
                             .replace(b'data-studio="0"', b'data-studio="1"'))
         except FileNotFoundError:
             return 404, {"Content-Type": "text/plain; charset=utf-8"}, "нет файла".encode()
-        return 200, {"Content-Type": CTYPE[os.path.splitext(fn)[1]], "Cache-Control": "no-cache"}, data
+        hd = {"Content-Type": CTYPE[os.path.splitext(fn)[1]], "Cache-Control": "no-cache"}
+        if STATIC[path] in ("index.html", "work.html"):  # кука языка окна; на тело русской страницы не влияет
+            w = (q.get("win") or [""])[0]
+            if w == "1":
+                hd["Set-Cookie"] = "wlang=en; Path=/; Max-Age=31536000; SameSite=Lax"
+            elif w == "0":
+                hd["Set-Cookie"] = "wlang=; Path=/; Max-Age=0; SameSite=Lax"
+        return 200, hd, data
     try:
         body = json.loads(body_bytes or b"{}") if method == "POST" else {}
     except Exception:

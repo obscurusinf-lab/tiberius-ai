@@ -218,8 +218,7 @@ def main():
         bot.free_llm()
         for qid, q, src, gold, kind in Q:
             ctx = ctxs[(qid, k)]
-            msgs = [{"role": "system", "content": SYS.replace("{m}", m)}] + ([{"role": "system", "content": ctx}] if ctx else []) + \
-                   [{"role": "user", "content": q}]
+            msgs = bot.chat_messages(SYS.replace("{m}", m), [{"role": "user", "content": q}], ctx)
             try:
                 r = call(m, msgs, think=think, num_predict=3000 if think else 1200)
             except Exception as e:

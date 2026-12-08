@@ -330,6 +330,49 @@ B.lang_set(OWNER, "en")
 me = json.loads(_ur.urlopen(_ur.Request(U + "api/me", headers={"X-Token": tok}), timeout=20).read())
 check("api/me сообщает язык человека", me.get("lang") == "en", me.get("lang"))
 
+# окно программы: английский встроенный чат, русский — как был, /lang в Telegram не переписывается
+B.lang_set(OWNER, "ru")
+
+
+def _req(path, hdr=None, data=None):
+    r = _ur.Request(U + path, data=data, headers=hdr or {})
+    with _ur.urlopen(r, timeout=30) as f:
+        return dict(f.headers.items()), f.read()
+
+
+h, body = _req("?lang=en&win=1")
+check("окно EN: на странице переводчик", b'<script src="i18n.js' in body)
+check("окно EN: ставит куку wlang", "wlang=en" in h.get("Set-Cookie", ""), h.get("Set-Cookie"))
+h, body = _req("?win=0", {"Cookie": "wlang=en"})
+check("окно RU (?win=0): страница байт в байт", body == page)
+check("окно RU: кука wlang снимается", h.get("Set-Cookie", "").startswith("wlang=") and "Max-Age=0" in h.get("Set-Cookie", ""), h.get("Set-Cookie"))
+check("разбор сценария наследует английское окно", b"i18n.js" in get("work.html", {"Cookie": "wlang=en"}))
+wru = get("work.html?win=0", {"Cookie": "wlang=en"})
+check("разбор сценария при русском окне — без переводчика", b"i18n.js" not in wru and wru == get("work.html"))
+me_w = json.loads(_ur.urlopen(_ur.Request(U + "api/me", headers={"X-Token": tok, "Cookie": "wlang=en"}), timeout=20).read())
+check("api/me при английском окне говорит en, человек остаётся ru", me_w.get("lang") == "en" and B.lang_of(OWNER) == "ru", me_w.get("lang"))
+check("окно не пишет lang.json", json.load(open(B.LANG_FILE))["users"].get(str(OWNER)) == "ru")
+n_pr = len(PROMPTS)
+_ur.urlopen(_ur.Request(U + "api/send", data=json.dumps({"text": "what is an anamorphic lens?"}).encode(),
+                        headers={"Content-Type": "application/json", "X-Token": tok, "Cookie": "wlang=en"}), timeout=20)
+check("английское окно: ответ досчитался", wait_idle(30))
+en_pr = PROMPTS[n_pr:]
+check("английское окно: подсказка модели по-английски",
+      any("answer in English" in (s or "") for pr in en_pr for s in (pr or [])), [str(p)[:240] for p in en_pr[:2]])
+check("после ответа окна /lang человека всё ещё ru",
+      B.lang_of(OWNER) == "ru" and json.load(open(B.LANG_FILE))["users"].get(str(OWNER)) == "ru")
+n_pr = len(PROMPTS)
+run("телеграм после английского окна", B.handle, msg(OWNER, "что такое объектив"))
+check("Telegram не перенял язык окна",
+      not any("answer in English" in (s or "") for pr in PROMPTS[n_pr:] for s in (pr or [])))
+n_pr = len(PROMPTS)
+_ur.urlopen(_ur.Request(U + "api/send", data=json.dumps({"text": "что такое объектив"}).encode(),
+                        headers={"Content-Type": "application/json", "X-Token": tok}), timeout=20)
+check("русское окно: ответ досчитался", wait_idle(30))
+check("русское окно: подсказка модели как раньше, без английской",
+      PROMPTS[n_pr:] and not any("answer in English" in (s or "") for pr in PROMPTS[n_pr:] for s in (pr or [])))
+B.lang_set(OWNER, "en")
+
 SCAN = """() => { const out = []; const w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
   let n; while ((n = w.nextNode())) { const p = n.parentElement; if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(p.tagName)) continue;
     if (p.closest('[contenteditable], .b, .mine, #log .msg')) continue; if (/[А-Яа-яЁё]/.test(n.nodeValue)) out.push(p.tagName + ': ' + n.nodeValue.trim().slice(0, 100)); }
@@ -382,11 +425,35 @@ if sync_playwright:
         bad = g.evaluate(SCAN)
         check("установщик по-английски: нет кириллицы", not bad, bad[:30])
         check("установщик: без ошибок JavaScript", not gerr, gerr[:5])
+        fu = g.evaluate("frameUrl('http://127.0.0.1:8095/')")
+        check("английское окно добавляет язык в адрес чата", "lang=en" in fu and "win=1" in fu, fu)
         g.evaluate("localStorage.removeItem('tib.lang')")
+        fu = g.evaluate("frameUrl('http://127.0.0.1:8095/')")
+        check("русское окно не кладёт lang в адрес чата", "lang=" not in fu and fu.endswith("?win=0"), fu)
         g.reload()
         g.wait_for_timeout(800)
         ru_txt = g.evaluate("document.body.innerText")
         check("установщик по умолчанию — русский", g.evaluate("!window.TI_LANG") and len(g.evaluate(SCAN)) > 0, [g.evaluate("window.TI_LANG || ''"), ru_txt[:200]])
+        B.lang_set(OWNER, "ru")
+        c2 = br.new_context(viewport={"width": 1400, "height": 900})
+        p2 = c2.new_page()
+        p2.goto(U + "?lang=en&win=1")
+        p2.evaluate(f"localStorage.setItem('tib.token', JSON.stringify({json.dumps(tok)}))")
+        p2.goto(U + "?lang=en&win=1")
+        p2.wait_for_timeout(2500)
+        ph = p2.evaluate("document.getElementById('inp') ? document.getElementById('inp').placeholder : ''")
+        check("встроенный чат английского окна остаётся английским",
+              "lang=en" in p2.url and p2.evaluate("window.TI_LANG") == "en" and ph == "Ask anything", [p2.url, ph])
+        bad = [x for x in p2.evaluate(SCAN) if not any(d in x for d in DATA)]
+        check("встроенный чат английского окна: нет кириллицы", not bad, bad[:25])
+        p2.goto(U + "work.html")
+        p2.wait_for_timeout(2000)
+        check("разбор сценария открытый из английского окна — английский", p2.evaluate("window.TI_LANG") == "en", p2.url)
+        p2.goto(U + "?win=0")
+        p2.wait_for_timeout(2000)
+        ph = p2.evaluate("document.getElementById('inp') ? document.getElementById('inp').placeholder : ''")
+        check("русское окно возвращает русский чат", not p2.evaluate("window.TI_LANG || ''") and ph == "Спросите что-нибудь", [p2.url, ph])
+        c2.close()
         br.close()
 
 print(f"\n{len(PROB)} провалов")
