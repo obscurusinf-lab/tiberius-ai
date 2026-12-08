@@ -187,8 +187,8 @@ if __name__ == "__main__":
     for m, p in SENT:
         if "Самопроверка" in str(p.get("text", "")):
             print(p["text"]); break
-    PETR = sorted({str(p.get("text", ""))[:120].replace("\n", " / ") for m, p in SENT if re.search(r"Пётр|Петр|Петю", str(p.get("text", "")))})
-    print("упоминания Петра:", len(PETR)); print("\n".join("  " + t for t in PETR[:30]))
+    PETR = sorted({str(p.get("text", ""))[:120].replace("\n", " / ") for m, p in SENT if re.search(r"\u041f[\u0451\u0435]\u0442\u0440|\u041f\u0435\u0442\u044e", str(p.get("text", "")))})
+    print("упоминания автора:", len(PETR)); print("\n".join("  " + t for t in PETR[:30]))
     print(f"\n{len(ERR)} проблем за {time.time() - t0:.0f} с")
     for e in ERR:
         print("-" * 60)

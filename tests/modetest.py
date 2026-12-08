@@ -207,6 +207,59 @@ if url:
         pg.locator("#steps [data-who]").click()
         pg.wait_for_selector("#who .preset")
         check("из шагов можно вернуться к выбору режима, прежний выбор виден", pg.locator("#who .preset.on").get_attribute("data-k") == "enthusiast")
+        # ---------- GB-24: машина без видеокарты, режим «Я энтузиаст» — честная строка у серой «Дальше» ----------
+        NG = "Видеокарты нет — Тиберий будет очень медленным. Выберите модели вручную или режим «Для дома»"
+
+        def models_step(case, who):
+            c = json.loads(json.dumps(FAKE))
+            c.update(case)
+            wizard()
+            pg.evaluate("""c => { Object.assign(S.data, c); S.sel = new Set(S.data.plan.models.filter(id => by(id).kind !== 'part')); S.disks = S.data.probe.disks; S.expert = false; whoView(); }""", c)
+            pg.locator(f'#who .preset[data-k="{who}"]').click()
+            pg.locator("#next").click()  # → «Машина»
+            pg.wait_for_selector("h1")
+            if who == "enthusiast":
+                pg.locator("#next").click()
+                pg.wait_for_selector("h1")
+            pg.wait_for_timeout(600)
+
+        def hint_shown():
+            return pg.locator("#nogpuHint").count() == 1 and pg.locator("#nogpuHint").is_visible() and pg.inner_text("#nogpuHint").strip() == NG
+
+        def gpu_case(gpus, ram):
+            pr = json.loads(json.dumps(FAKE))
+            pr["gpus"], pr["ram_gb"] = gpus, ram
+            vram, gpu = I.gpu_budget(pr)
+            cat = I.load_catalog()
+            return {"probe": pr, "fit": {m["id"]: I.fits(m, pr, vram, gpu) for m in cat}, "warn": {m["id"]: I.warns(m, pr, vram) for m in cat},
+                    "plan": I.make_plan(pr, args_for("/tmp/x"))}
+
+        models_step(gpu_case([], 8), "enthusiast")
+        check("GB-24 энтузиаст, без видеокарты, 8 ГБ ОЗУ: ничего не отмечено само", pg.evaluate("[...S.sel].length") == 0)
+        check("GB-24 энтузиаст, без видеокарты: «Дальше» серая", pg.locator("#next").is_disabled())
+        check("GB-24 энтузиаст, без видеокарты: строка-объяснение у «Дальше»", hint_shown(), pg.inner_text("#dock"))
+        shot("8-nogpu-enthusiast-simple")
+        pg.locator("#expert").click()
+        pg.wait_for_timeout(600)
+        check("GB-24 энтузиаст, без видеокарты, полный список: строка тоже есть, ничего не отмечено",
+              hint_shown() and pg.evaluate("[...S.sel].length") == 0 and pg.locator("#next").is_disabled())
+        shot("9-nogpu-enthusiast-expert")
+        # человек сам отметил модель из «Ещё N — не потянет» — строка остаётся (видеокарты всё равно нет), «Дальше» открывается
+        pg.evaluate("() => { const m = S.data.catalog.find(x => x.kind !== 'part'); S.sel.add(m.id); models(); }")
+        pg.wait_for_timeout(400)
+        check("GB-24 отметил сам: «Дальше» открыта, строка на месте", not pg.locator("#next").is_disabled() and hint_shown())
+
+        models_step(gpu_case([], 32), "enthusiast")
+        check("GB-24 энтузиаст, без видеокарты, 32 ГБ ОЗУ: строка есть", hint_shown())
+
+        models_step(gpu_case(FAKE["gpus"], 32), "enthusiast")
+        check("GB-24 энтузиаст, с видеокартой: строки нет", pg.locator("#nogpuHint").count() == 0)
+        check("GB-24 энтузиаст, с видеокартой: набор отмечен, «Дальше» открыта", pg.evaluate("[...S.sel].length") > 0 and not pg.locator("#next").is_disabled())
+        shot("10-gpu-enthusiast")
+
+        models_step(gpu_case([], 8), "family")
+        check("GB-24 дом, без видеокарты: на шаге «Машина» строки нет (она только на шаге «Модели»)", pg.locator("#nogpuHint").count() == 0)
+
         check("без JS-ошибок", not errs, errs[:5])
         br.close()
     p.kill()

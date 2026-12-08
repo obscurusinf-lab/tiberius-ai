@@ -35,7 +35,7 @@ def check(name, cond, extra=""):
         PROBLEMS.append(name)
 
 
-login_o, pw_o = A.issue_password(OWNER, "Пётр")
+login_o, pw_o = A.issue_password(OWNER, "автор")
 B.add_owner(OWNER)
 json.dump({str(GUEST): {"name": "Гость", "perms": {"chat": True}}}, open(os.path.join(D, "users.json"), "w"), ensure_ascii=False)
 login_g, pw_g = A.issue_password(GUEST, "Гость")
@@ -89,6 +89,24 @@ check("api/stats: гостю — нет", s == 403, s)
 s, j = req("api/stats")
 check("api/stats: без входа — нет", s == 401, s)
 check("api/me: «Приборы» — хозяину да, гостю нет", req("api/me", tok=TO)[1].get("stats") is True and req("api/me", tok=TG)[1].get("stats") is False)
+# строка «Gemma · 20 ток/с» под ответом — только хозяину
+_perf = [e.get("perf") for e in ev if e.get("type") in ("msg", "edit") and e.get("perf")]
+check("веб-чат: под ответом хозяину — мозг и скорость", any(p and p.get("gen_tps") == 20.0 and p.get("model") == "Gemma" for p in _perf), _perf)
+s, j = req("api/send", {"text": "привет от гостя"}, tok=TG)
+evg = events(TG, j.get("mid", 0), want=lambda e: "Тестовый" in json.dumps(e, ensure_ascii=False))
+check("веб-чат: гость получил ответ", any("Тестовый" in json.dumps(e, ensure_ascii=False) for e in evg), [e.get("type") for e in evg])
+check("веб-чат: гостю строка со скоростью не уходит", not any(e.get("perf") for e in evg), [e for e in evg if e.get("perf")])
+# промежуточный кусок потока (кончается на ▍) запись не забирает, итог — забирает
+B.STATS.reset()
+B.STATS.record("llama.cpp", {"model": "qwen4", "timings": {"predicted_n": 100, "predicted_ms": 1400, "predicted_per_second": 71.4}})
+_own = A.feed(OWNER)["next"]
+A.tg("editMessageText", {"chat_id": f"app:{OWNER}", "message_id": 1, "text": "часть ответа ▍"})
+A.tg("editMessageText", {"chat_id": f"app:{OWNER}", "message_id": 1, "text": "весь ответ"})
+A.tg("sendMessage", {"chat_id": f"app:{OWNER}", "text": "а это уже другое сообщение"})
+_evs = [e for e in A.feed(OWNER)["events"] if e["id"] >= _own]
+check("веб-чат: кусок потока без строки, итог со строкой «Qwen4 · 71.4 ток/с», следующее сообщение — без",
+      len(_evs) == 3 and not _evs[0].get("perf") and (_evs[1].get("perf") or {}).get("model") == "Qwen4" and (_evs[1].get("perf") or {}).get("gen_tps") == 71.4
+      and not _evs[2].get("perf"), [(e.get("text"), e.get("perf")) for e in _evs])
 s, j = req("api/send", {"text": "нарисуй кота"}, tok=TO)
 ev = events(TO, j.get("mid", 0), want=lambda e: e.get("img"))
 imgs = [e["img"] for e in ev if e.get("img")]
@@ -182,7 +200,7 @@ check("документ по названию: «разбери тендер» �
 B.KB["chunks"], B.KB["files"] = _kb_save
 check("каталог: у основных моделей есть запасной GGUF", all((B.catalog_gguf(t) or {}).get("sha256") for t in ("gemma4:12b", "qwen3.5:9b", "bge-m3")),
       [B.catalog_gguf(t) for t in ("gemma4:12b", "qwen3.5:9b", "bge-m3")])
-check("распознавание: эхо подсказки и титры — не фраза", B.stt_clean("Тиберий, Пётр.") == "" and B.stt_clean("Продолжение следует...") == ""
+check("распознавание: эхо подсказки и титры — не фраза", B.stt_clean("Тиберий.") == "" and B.stt_clean("Продолжение следует...") == ""
       and B.stt_clean("Привет, Тиберий") == "Привет, Тиберий")
 B.ollama_chat, B.edit = _oc, _ed
 # реранкер: найденное пересортировано его оценками, нерелевантное отброшено
@@ -335,7 +353,7 @@ check("отозванный вход не пускает", s in (401, 403), s)
 
 # веб-клиент: вход, сообщение, JS-ошибки
 from playwright.sync_api import sync_playwright
-lo, pw = A.issue_password(OWNER, "Пётр")
+lo, pw = A.issue_password(OWNER, "автор")
 with sync_playwright() as P:
     import wave as _w, struct as _st, math as _m
     def _wav(path, sec, hz=0):  # тишина (микрофон) или тон (ответ) — для проверки голосового режима

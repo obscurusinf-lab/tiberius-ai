@@ -73,7 +73,11 @@ kb_private.json
 kb_private_list.json
 kb_private_list.json.tmp
 kb_github.json
+kb_local.json
+kb_local.json.lock
 scenes.db
+stats_live.json
+stats_live.*.tmp
 
 !docs/screenshots/*.png
 !web/*.png

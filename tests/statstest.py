@@ -216,5 +216,47 @@ check("CODE_FILES: stats.py доезжает кнопкой обновления
 run = open(os.path.join(HERE, "run.sh"), encoding="utf-8").read()
 check("тесты приложения копируют stats.py", run.count("../stats.py") >= 2)
 
+# 6. пульт Tiberius (GB-41): снимок для пульта в stats_live.json, состояния «бот выключен» / «замеров пока нет»
+S.reset()
+live = S.read_live()
+check("пульт: после сброса снимок пустой", live is not None and live.get("last") is None and live.get("pid") == os.getpid(), live)
+S.record("llama.cpp", {"timings": TIMINGS, "model": "qwen4"}, time.time())
+S.record("ollama", {"model": "gemma4:12b", **OLL}, time.time())
+live = S.read_live()
+check("пульт: снимок = та же история, что api/stats", live and [r["gen_tps"] for r in live["hist"]] == [r["gen_tps"] for r in S.snapshot()["hist"]]
+      and live["last"]["engine"] == "ollama" and live["count"] == 2, live and live.get("count"))
+check("пульт: короткие имена мозга", S.brain_label("qwen4", "llama.cpp") == "Qwen4" and S.brain_label("gemma4:12b", "ollama") == "Gemma")
+check("stats_live.json не попадёт в git", "stats_live.json" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read())
+sys.path.insert(0, os.path.join(ROOT, "studio"))
+import install_gui as G  # noqa: E402
+PD = tempfile.mkdtemp()
+for f in ("bot.py", "stats.py"):
+    shutil.copy(os.path.join(T, f), PD)
+json.dump({"project": "studio"}, open(os.path.join(PD, "project.json"), "w"))
+PP = free_port()
+open(os.path.join(PD, ".env"), "w").write(f"APP_LOCAL_PORT={PP}\n")
+G.M.installs = lambda: [{"dir": PD}]
+st = G.do_stats({"dir": PD})
+check("пульт: бот не запущен → «бот выключен»", st["state"] == "off" and st["last"] is None, st)
+srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind(("127.0.0.1", PP)); srv.listen(64)
+st = G.do_stats({"dir": PD})
+check("пульт: бот работает, замеров нет → «замеров пока нет»", st["state"] == "none", st)
+shutil.copy(S.LIVE, os.path.join(PD, "stats_live.json"))
+st = G.do_stats({"dir": PD})
+check("пульт: бот работает, есть замеры → скорость и история", st["state"] == "ok" and st["last"]["engine"] == "ollama" and len(st["hist"]) == 2, st.get("state"))
+d = json.load(open(os.path.join(PD, "stats_live.json")))
+d["pid"] = 999999999  # снимок прошлого запуска
+json.dump(d, open(os.path.join(PD, "stats_live.json"), "w"))
+st = G.do_stats({"dir": PD})
+check("пульт: снимок прошлого запуска бота не показываю", st["state"] == "none" and st["last"] is None, st.get("state"))
+srv.close()
+try:
+    G.do_stats({"dir": "/nonexistent"})
+    check("пульт: чужая папка — отказ", False)
+except RuntimeError:
+    check("пульт: чужая папка — отказ", True)
+gui = open(os.path.join(ROOT, "studio", "gui.html"), encoding="utf-8").read()
+check("пульт: пункт «Приборы» в меню и карточка на «Сервере»", '[() => "Приборы", () => pribory()]' in gui and "${prbMiniHtml()}" in gui)
+
 print("ПРИБОРЫ: провалов", len(PROB), PROB)
 os._exit(1 if PROB else 0)

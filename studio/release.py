@@ -6,9 +6,9 @@
 
 Версия берётся из bot.py (CODE_VERSION) — поднять её перед выпуском.
 publish кладёт в ПАПКУ: v/<версия>/<файлы>, manifest.json и manifest.sig (Ed25519).
-ПАПКА — deploy/tiberius-updates в репозитории tamagochi-diktator: после пуша в main
+ПАПКА — deploy/tiberius-updates в репозитории server-repo: после пуша в main
 сервер сам подхватит (Caddy отдаёт её по https://<сервер>/tiberius-updates/).
-Хранятся две последние версии. Закрытый ключ — не в git: на ноуте Петра C:\\AI\\release\\tiberius-release.key.
+Хранятся две последние версии. Закрытый ключ — не в git: на ноуте автора C:\\AI\\release\\tiberius-release.key.
 """
 import argparse, datetime, hashlib, json, os, re, shutil, sys
 
@@ -127,7 +127,7 @@ def publish(a):
     vers = sorted(os.listdir(os.path.join(out, "v")), key=lambda v: [int(x) for x in v.split(".")])
     for old in vers[:-2]:  # держим две последние
         shutil.rmtree(os.path.join(out, "v", old))
-    print(f"выпуск {ver}: {len(files)} файлов → {out}\nтеперь закоммить и запушь {out} (репозиторий tamagochi-diktator)")
+    print(f"выпуск {ver}: {len(files)} файлов → {out}\nтеперь закоммить и запушь {out} (репозиторий server-repo)")
 
 
 def changes_for(ver):
@@ -159,7 +159,7 @@ def main():
         print("закрытый ключ:", a.key, "\nпубличный (в bot.py UPDATE_PUBKEY):", E.public_key(k).hex())
     else:
         if not a.out:
-            raise SystemExit("--out ПАПКА (deploy/tiberius-updates в tamagochi-diktator)")
+            raise SystemExit("--out ПАПКА (deploy/tiberius-updates в server-repo)")
         publish(a)
 
 

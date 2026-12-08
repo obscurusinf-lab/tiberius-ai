@@ -88,7 +88,7 @@ def call(model, messages, think=False, fmt=None, num_predict=1500, num_ctx=12288
             "prefill_s": round(ped, 1), "load_s": round(d.get("load_duration", 0) / 1e9, 1)}
 
 
-SYS = bot.CHAT_SYSTEM.format(name="Тиберий", who="Пётр (хозяин бота)", model="{m}", today=time.strftime("%d.%m.%Y"),
+SYS = bot.CHAT_SYSTEM.format(name="Тиберий", who="хозяин бота", model="{m}", today=time.strftime("%d.%m.%Y"),
                              limits=bot.LIMITS_OWNER, search=bot.SEARCH_OFF)
 
 

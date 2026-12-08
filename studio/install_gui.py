@@ -593,9 +593,61 @@ def do_tg(o):
     return I.tg_check(o.get("token"), o.get("proxy") or None)
 
 
+STATS_MOD = {}  # stats.py установки → модуль (только hw(): видеокарта через nvidia-smi, с кэшем)
+
+
+def _stats_mod(d):
+    p = os.path.join(d, "stats.py")
+    if not os.path.exists(p):
+        return None
+    key = (p, os.path.getmtime(p))
+    if key not in STATS_MOD:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tiberius_stats_pult", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        STATS_MOD.clear()
+        STATS_MOD[key] = mod
+    return STATS_MOD[key]
+
+
+def do_stats(o):
+    """Приборы в пульте: те же цифры, что /stats и экран «Приборы» в чате. Скорость — из stats_live.json, который пишет
+    stats.py бота после каждого ответа (память бота пульту не видна); видеокарта — nvidia-smi через тот же stats.py.
+    → {"state": "off" | "none" | "ok", "last", "hist", "avg_tps", "best_tps", "hw"}"""
+    d = need_dir(o)
+    env = M.read_env(d)
+    port = int(env.get("APP_LOCAL_PORT") or I.PORTS["app"])
+    running = I.port_busy(port)
+    live, hwm = None, {}
+    try:
+        mod = _stats_mod(d)
+        if mod:
+            live = mod.read_live() if hasattr(mod, "read_live") else None
+            hwm = mod.hw()
+    except Exception:
+        pass
+    if live and not _pid_alive(live.get("pid")):
+        live = None  # снимок прошлого запуска бота
+    out = {"state": "off" if not running else ("ok" if live and live.get("last") else "none"), "running": running, "hw": hwm or {},
+           "last": None, "hist": [], "count": 0, "avg_tps": 0.0, "best_tps": 0.0, "name": env.get("BOT_NAME") or "Tiberius"}
+    if live and running:
+        for k in ("last", "hist", "count", "avg_tps", "best_tps"):
+            if k in live:
+                out[k] = live[k]
+    return out
+
+
+def _pid_alive(pid):
+    try:
+        return bool(pid) and M.pid_alive(int(pid))
+    except Exception:
+        return False
+
+
 ROUTES = {"home": do_home, "code_status": do_code_status, "code_update": do_code_update, "upd_set": do_upd_set, "models_status": do_models_status,
           "models_update": do_models_update, "users": do_users, "add_user": do_add_user, "knocks": do_knocks, "knock_answer": do_knock_answer, "del_user": do_del_user, "qr": do_qr,
-          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "open_issue": do_open_issue, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install, "resume": do_resume, "nettest": do_nettest}
+          "scan": do_scan, "remote": do_remote, "lan": do_lan, "forget": do_forget, "svc": do_svc, "remote_connect": do_remote_connect, "remote_off": do_remote_off, "open_app": do_open_app, "open_issue": do_open_issue, "app_shortcut": do_app_shortcut, "find": do_find, "adopt": do_adopt, "client": do_client, "tg": do_tg, "stats": do_stats, "probe": do_probe, "disk": do_disk, "check": do_check, "browse": browse, "install": do_install, "resume": do_resume, "nettest": do_nettest}
 
 
 class H(BaseHTTPRequestHandler):

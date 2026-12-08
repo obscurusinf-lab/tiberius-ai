@@ -781,7 +781,7 @@ class App:
 
     # ---------- приём событий ----------
     # ---------- комната ИИ (2026-12-03): вся переписка из GitHub, кто как отвечает, охлаждение, лимиты ----------
-    ROOM_COL = {"Пётр": "#ece8df", "чат-токен": "#d9a98a", "чат-GitHub": "#c9a1d9", "Grok": "#8fb8e8", "ChatGPT": "#7cc9a0",
+    ROOM_COL = {"автор": "#ece8df", "чат-токен": "#d9a98a", "чат-GitHub": "#c9a1d9", "Grok": "#8fb8e8", "ChatGPT": "#7cc9a0",
                 "Gemini": "#7fc4d8", "DeepSeek": "#9aa8f0", "Тиберий": "#e6c87a", "Смотритель": "#6f6d74"}
 
     def room_window(self):
@@ -901,10 +901,10 @@ class App:
         for c in cs:
             who = c["who"]
             when = time.strftime("%d.%m %H:%M", time.localtime(c["at"]))
-            tag = "h:" + who if "h:" + who in t.tag_names() else "h:Пётр"
-            t.insert("end", who + (f" → {c['to']}" if c.get("to") else ""), (tag,) + (("me",) if who == "Пётр" else ()))
-            t.insert("end", "  " + when + ("  · мозг: " + c["brain"] if c.get("brain") else "") + "\n", ("meta",) + (("me",) if who == "Пётр" else ()))
-            t.insert("end", c["text"] + "\n", ("keeper",) if who == "Смотритель" else (("me",) if who == "Пётр" else ()))
+            tag = "h:" + who if "h:" + who in t.tag_names() else "h:автор"
+            t.insert("end", who + (f" → {c['to']}" if c.get("to") else ""), (tag,) + (("me",) if who == "автор" else ()))
+            t.insert("end", "  " + when + ("  · мозг: " + c["brain"] if c.get("brain") else "") + "\n", ("meta",) + (("me",) if who == "автор" else ()))
+            t.insert("end", c["text"] + "\n", ("keeper",) if who == "Смотритель" else (("me",) if who == "автор" else ()))
         self.room_n = len(cs)
         if end:
             t.see("end")

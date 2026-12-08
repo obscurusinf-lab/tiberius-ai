@@ -213,9 +213,9 @@ LSRV = serve(Llama, LPORT)
 
 # 7. поток: текст по кускам, размышление, вызов инструмента по частям
 seen = []
-LL["script"] = [{"role": "assistant", "content": "Привет, Пётр-мир!", "reasoning_content": "хм"}]
+LL["script"] = [{"role": "assistant", "content": "Привет, автор-мир!", "reasoning_content": "хм"}]
 r = B.ollama_chat([{"role": "user", "content": "x"}], on_text=lambda t, th: seen.append((t, th)))
-check("поток: итог собран, on_text получает растущий текст", r["content"] == "Привет, Пётр-мир!" and seen[-1] == ("Привет, Пётр-мир!", False)
+check("поток: итог собран, on_text получает растущий текст", r["content"] == "Привет, автор-мир!" and seen[-1] == ("Привет, автор-мир!", False)
       and len(seen) > 3 and r.get("thinking") == "хм")
 check("поток: сначала сигнал «думает»", seen[0] == ("", True))
 check("поток: stream=true в запросе", LL["bodies"][-1]["stream"] is True)

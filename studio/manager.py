@@ -1,7 +1,7 @@
 """Менеджер Tiberius — всё, что после первой установки.
 
 - какие установки Tiberius есть на этом компьютере и работают ли они;
-- обновления кода (подписанные выпуски с сервера Петра) и самого менеджера;
+- обновления кода (подписанные выпуски с сервера автора) и самого менеджера;
 - обновления моделей: новая версия той же модели (Ollama/Hugging Face) и рекомендованные замены из свежего каталога;
 - люди: входы в приложение;
 - клиент: подключить другой компьютер к Tiberius в сети студии (окно-приложение через Edge/Chrome, ярлыки).
@@ -661,7 +661,7 @@ def remote_status(d):
     env = read_env(d)
     pub, tun, auth = env.get("APP_PUBLIC_URL"), env.get("APP_TUNNEL"), env.get("APP_TUNNEL_AUTH")
     out = {"configured": bool(pub and tun and auth), "url": pub, "cmd": RELAY_CMD}
-    if env.get("TUNNEL_SERVER") and not pub:  # личная схема Петра (сервер игры) — не трогаю, только показываю
+    if env.get("TUNNEL_SERVER") and not pub:  # личная схема автора (сервер игры) — не трогаю, только показываю
         u = env["TUNNEL_SERVER"].replace("/tiberius-tunnel", "/tiberius-app/")
         out.update(legacy=u, url=u)
         try:

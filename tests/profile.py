@@ -94,7 +94,7 @@ check("статус: молчит", st(h=30)[0] == "red" and "молчит" in s
 check("статус: ❌ в самопроверке", st(checks=[["bad", "голос не поднимается"]]) == ("warn", "голос не поднимается"))
 check("статус: старая версия", st(version="1.0.0")[0] == "warn")
 B.STUDIO, B.FLEET_URL = False, "http://127.0.0.1:9/x"
-check("отчёт у Петра не отправляется", B.fleet_send() is False)
+check("отчёт у автора не отправляется", B.fleet_send() is False)
 
 print("ПРОФИЛЬ: провалов", len(FAIL))
 for f in FAIL:

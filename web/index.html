@@ -51,6 +51,8 @@ header .menu:hover { color: var(--text); }
 #log > * { max-width: 760px; margin-left: auto; margin-right: auto; }
 .row { display: flex; margin: 0 auto 22px; }
 .row.mine { justify-content: flex-end; }
+.row.bot { flex-direction: column; align-items: flex-start; }
+.perf { margin-top: 5px; font-size: 11.5px; color: var(--faint); letter-spacing: .01em; font-variant-numeric: tabular-nums; }
 .b { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mine .b { max-width: 82%; padding: 12px 15px; background: var(--bubble); border: 1px solid var(--bubble-line); border-radius: 20px 20px 6px 20px; line-height: 1.45; }
 .bot .b { max-width: 96%; color: var(--soft); animation: rise .7s cubic-bezier(.2,.7,.2,1) both; }
@@ -157,7 +159,7 @@ footer { background: var(--bg); padding: 0 0 calc(env(safe-area-inset-bottom) + 
 .worklink { padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--soft); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .worklink:hover { color: var(--text); border-color: var(--muted); }
 .worklink[hidden] { display: none; }
-/* комната ИИ (2026-12-03): вся переписка из GitHub и «через сколько кто ответит» — только у Петра */
+/* комната ИИ (2026-12-03): вся переписка из GitHub и «через сколько кто ответит» — только у автора */
 .room { position: fixed; inset: 0; z-index: 9; display: none; background: rgba(0,0,0,.55); }
 .room.open { display: block; }
 #roomWho { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px 6px; scrollbar-width: none; }
@@ -558,7 +560,7 @@ const elId = mid => "m-" + epoch + "-" + mid;
 function nearBottom() { const l = $("log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 160; }
 function toBottom(force) { const l = $("log"); if (force || nearBottom()) requestAnimationFrame(() => l.scrollTop = l.scrollHeight); }
 
-// без эмодзи: в Telegram у бота они остаются, а в приложении — чистый текст (Пётр: «откажемся от смайликов»)
+// без эмодзи: в Telegram у бота они остаются, а в приложении — чистый текст (автор: «откажемся от смайликов»)
 const EMO = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{25A0}-\u{25FF}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]/gu;
 const noEmoji = t => String(t || "").replace(EMO, "").replace(/(^|\n)[ \t]+/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
 function kbHtml(kb, mid) {
@@ -635,9 +637,15 @@ function bubble(ev) {
   if (live) text = text.slice(0, -1).trimEnd();
   if (/^🧠?$/u.test(text) && !(ev.kb && ev.kb.length)) text = "(ответ не сохранился)";
   if (!live && (/^(📋|🎬|🗂) /u.test(text) || /\n📄 «/u.test(text) || /^⚠️ Проверь по документу/mu.test(text)))
-    return `<div class="b rich">${richText(text)}${kbHtml(ev.kb, ev.id)}</div>`;
+    return `<div class="b rich">${richText(text)}${kbHtml(ev.kb, ev.id)}</div>` + perfHtml(ev);
   text = noEmoji(text);
-  return `<div class="b">${linkify(text)}${live ? '<span class="caret"></span>' : ""}${kbHtml(ev.kb, ev.id)}</div>`;
+  return `<div class="b">${linkify(text)}${live ? '<span class="caret"></span>' : ""}${kbHtml(ev.kb, ev.id)}</div>` + perfHtml(ev);
+}
+function perfHtml(ev) {  // «Qwen4 · 72 ток/с» под ответом — сервер кладёт perf только хозяину
+  const p = ev.perf;
+  if (!p || !(p.gen_tps > 0)) return "";
+  const tps = p.gen_tps >= 100 ? String(Math.round(p.gen_tps)) : p.gen_tps.toFixed(1);
+  return `<div class="perf">${esc(p.model || "")} · ${tps} ток/с</div>`;
 }
 function setLang(l, t) {  // выбрали язык (/lang): страница перезагрузится на нём; русский — как раньше
   if (t) { if (t <= +(store.get("tib.langt") || 0)) return; store.set("tib.langt", t); }
@@ -658,13 +666,13 @@ function render(ev, persist = true) {
     if (el) {
       if (ev.type === "delete") el.remove();
       else {  // ответ дописывается: новый текст без повторной анимации появления (иначе каждое слово «мигает»)
-        el.innerHTML = bubble({ type: "msg", text: ev.text, kb: ev.kb, id: ev.mid });
+        el.innerHTML = bubble({ type: "msg", text: ev.text, kb: ev.kb, id: ev.mid, perf: ev.perf });
         const b = el.querySelector(".b"); if (b) b.style.animation = "none";
       }
     }
     if (persist) {
       const t = transcript.find(x => x.id === ev.mid && x.epoch === epoch);
-      if (t) { if (ev.type === "delete") transcript = transcript.filter(x => x !== t); else Object.assign(t, { text: ev.text, kb: ev.kb }); }
+      if (t) { if (ev.type === "delete") transcript = transcript.filter(x => x !== t); else { Object.assign(t, { text: ev.text, kb: ev.kb }); if (ev.perf) t.perf = ev.perf; } }
       store.set("tib.log", transcript);
     }
     return;
@@ -824,7 +832,7 @@ function drawRoom(scroll) {
   const log = $("roomLog"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   log.innerHTML = R.comments.map(c => {
     const t = new Date(c.at * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    const cls = c.who === "Пётр" ? " me" : c.who === "Смотритель" ? " keeper" : "";
+    const cls = c.who === "автор" ? " me" : c.who === "Смотритель" ? " keeper" : "";
     return `<div class="rm${cls}"><div class="h"><b>${esc(c.who)}</b>${c.to ? " → " + esc(c.to) : ""} · ${t}</div><div class="t">${esc(c.text)}</div>`
       + (c.brain ? `<div class="br">мозг: ${esc(c.brain)}</div>` : "") + `</div>`; }).join("") || '<div class="fl-note">Пока пусто.</div>';
   if (scroll || (atEnd && R.comments.length !== ROOMN)) log.scrollTop = log.scrollHeight;
@@ -1309,7 +1317,7 @@ async function openDrawer() {
 }
 let chatsTimer = null;
 function refreshChats() { if (!wide()) return; clearTimeout(chatsTimer); chatsTimer = setTimeout(loadChats, 1500); }
-// комната ИИ — закреплённый «разговор» вверху списка (Пётр, 03.12: «в приложении на айфоне тоже чат с комнатой»)
+// комната ИИ — закреплённый «разговор» вверху списка (автор, 03.12: «в приложении на айфоне тоже чат с комнатой»)
 let ME_ROOM = !!store.get("tib.room", false);
 function roomItem() {
   if (!ME_ROOM) return "";

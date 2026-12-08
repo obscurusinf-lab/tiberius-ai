@@ -21,7 +21,7 @@ CATALOG = os.path.join(HERE, "catalog.json")
 OS = {"Windows": "windows", "Linux": "linux", "Darwin": "mac"}.get(platform.system(), "other")
 PORTS = {"ollama": 11434, "comfyui": 8188, "app": 8095}
 COMFY_ZIP = "https://github.com/comfyanonymous/ComfyUI/archive/refs/heads/master.zip"
-UPDATE_URL = os.environ.get("TIBERIUS_UPDATE_URL") or "https://129-101-125-92.sslip.io/tiberius-updates/open"  # сервер обновлений Петра (выпуски подписаны, см. studio/release.py)
+UPDATE_URL = os.environ.get("TIBERIUS_UPDATE_URL") or "https://129-101-125-92.sslip.io/tiberius-updates/open"  # сервер обновлений автора (выпуски подписаны, см. studio/release.py)
 
 
 def update_host(url=None):
@@ -1040,7 +1040,7 @@ def install_code(plan, dry):
     step("Код Tiberius")
     dst = plan["dir"]
     files = ["bot.py", "app.py", "tts_server.py", "tiberius_app.pyw", "supervisor.pyw", "rollback.py", "rollback.bat", "РЕМОНТ.md", "CHANGES.md", "README.md"]
-    dirs = ["web"]  # knowledge — у каждого проекта своя, пустая: личная база Петра к заказчику не едет
+    dirs = ["web"]  # knowledge — у каждого проекта своя, пустая: личная база автора к заказчику не едет
     if os.path.abspath(dst) == os.path.abspath(REPO):
         say("    ставлю поверх папки с кодом — копировать нечего")
         return

@@ -57,7 +57,7 @@
 
 1. Поставить [Ollama](https://ollama.com) и скачать модель: `ollama pull gemma4:12b`. Для базы знаний ещё `ollama pull bge-m3`.
 2. Для картинок — ComfyUI (Comfy Desktop) и модели (`download-models.bat`, `download-flux.bat`).
-3. Скопировать `.env.example` в `.env` и вписать `TELEGRAM_TOKEN` от @BotFather. `TUNNEL_SERVER` и `TELEGRAM_PROXY` — по желанию. Свой сервер обновлений для установщика — переменная окружения `TIBERIUS_UPDATE_URL`.
+3. Скопировать `.env.example` в `.env` и вписать `TELEGRAM_TOKEN` от @BotFather. Строку `STUDIO=1` не убирать: это обычный режим, как после установщика. `TUNNEL_SERVER` и `TELEGRAM_PROXY` — по желанию. Свой сервер обновлений для установщика — переменная окружения `TIBERIUS_UPDATE_URL`.
 4. Запустить `python bot.py` (на Windows — `start.bat`). Первый, кто напишет боту `/start`, становится хозяином.
 5. Окно на компьютере: `python tiberius_app.pyw`, адрес `http://127.0.0.1:8095`.
 

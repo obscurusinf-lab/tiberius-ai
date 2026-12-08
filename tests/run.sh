@@ -25,7 +25,7 @@ I=$(mktemp -d); cp ../bot.py ../app.py ../stats.py ../studio/catalog.json "$I"/ 
 printf 'TELEGRAM_TOKEN=123:TEST\nOLLAMA_URL=http://127.0.0.1:11499\nCOMFY_URL=http://127.0.0.1:8199\nOLLAMA_MODEL=gemma4:12b\nUNET=z_image_turbo_bf16.safetensors\n' > "$I/.env"
 echo "== английская версия: словари, бот и приложение по-английски, русский как был, /lang"; python3 i18ntest.py "$I" | grep -v "^OK"
 S=$(mktemp -d); cp -r "$T"/. "$S"/; rm -f "$S/state.json" "$S/users.json" "$S/owner.txt"; printf 'STUDIO=1\nBOT_NAME=Ассистент\n' >> "$S/.env"
-echo "== режим студии"; python3 harness.py "$S" | grep -E "проблем|упоминания Петра|^  "
+echo "== режим студии"; python3 harness.py "$S" | grep -E "проблем|упоминания автора|^  "
 if [ -f ../tools/scrub.py ]; then echo "== чистка: имена и выпуск"; python3 scrubtest.py | grep -v "^OK"; fi
 echo "== обновления только по согласию"; python3 updtest.py | grep -v "^OK" | grep -v "^---\|^    /\|^$"
 echo "== сообщить об ошибке"; python3 issuetest.py | grep -v "^OK"

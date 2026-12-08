@@ -342,10 +342,10 @@
 "Так ИИ будет представляться: «Привет, я Tiberius». Можно назвать как угодно — например, по названию проекта.": "This is how the AI will introduce itself: \"Hi, I'm Tiberius\". You can call it anything — for example, after the project.",
 "Ваше имя": "Your name",
 "Вы получите главный вход: добавлять людей, менять настройки, обновлять. Логин и пароль покажем в конце.": "You'll get the main login: add people, change settings, update. We'll show the login and password at the end.",
-"Например, Пётр": "For example, Sam",
+"Например, автор": "For example, Sam",
 "Кому писать, если сломается": "Who to contact if it breaks",
 "Телефон или Telegram того, кто настраивал. Помощник сам подскажет этот контакт, если не справится. Можно не заполнять.": "The phone or Telegram of whoever set it up. The assistant will suggest this contact itself if it can't cope. Optional.",
-"Например, Пётр, @telegram": "For example, Sam, @telegram",
+"Например, автор, @telegram": "For example, Sam, @telegram",
 "Короткое имя проекта": "Short project name",
 "Латиницей, для папок и ярлыков. Обычно не трогать.": "In Latin letters, for folders and shortcuts. Usually leave as is.",
 "Порт приложения": "App port",
@@ -646,6 +646,43 @@
 "включён": "on",
 "язык помощника: ru (по умолчанию) или en": "assistant language: ru (default) or en",
 "Language / Язык": "Language",
+"Приборы": "Gauges",
+"{0} с назад": "{0} s ago",
+"{0} мин назад": "{0} min ago",
+"{0} ч назад": "{0} h ago",
+"ток/с": "tok/s",
+"Видеопамять": "VRAM",
+"нет данных": "no data",
+"{0} / {1} ГБ": "{0} / {1} GB",
+"загрузка {0}%": "load {0}%",
+"{0} Вт": "{0} W",
+"Бот выключен": "Bot is off",
+"Запусти его в карточке «Состояние» — скорость ответов появится здесь.": "Start it in the “Status” card — answer speed will show up here.",
+"Замеров пока нет": "No measurements yet",
+"Задай боту вопрос — после ответа здесь будет скорость.": "Ask the bot something — the speed will show up here after it answers.",
+"Подробнее →": "Details →",
+"Открыть «Приборы»": "Open “Gauges”",
+"График появится после первого ответа.": "The chart will show up after the first answer.",
+"График скорости последних ответов": "Speed chart of recent answers",
+"{0} · скорость ответов, мозг и видеокарта": "{0} · answer speed, brain and GPU",
+"Карточка для скрина": "Screenshot card",
+"Скорость последнего ответа": "Speed of the last answer",
+"Железо": "Hardware",
+"Скорость ответа · последние ответы": "Answer speed · recent answers",
+"чтение запроса": "prompt reading",
+"до первого слова": "to first token",
+"в среднем": "average",
+"лучший ответ": "best answer",
+"Температура": "Temperature",
+"Загрузка видеокарты": "GPU load",
+"Питание": "Power",
+"Оперативка": "RAM",
+"выключен": "off",
+"локальный ИИ · без облака": "local AI · no cloud",
+"ПРИБОРЫ": "GAUGES",
+"скорость ответа": "answer speed",
+"видеопамять": "VRAM",
+"Скачать PNG": "Download PNG",
 "pypi.org: связь оборвалась, повтор {0}/{1} через {2} с": "pypi.org: connection dropped, retry {0}/{1} in {2} s",
 "    связь оборвалась, повтор {0}/{1} через {2} с": "    connection dropped, retry {0}/{1} in {2} s",
 "модели картинок и голоса": "image and voice models",
@@ -710,6 +747,7 @@
 "скачано {0}": "{0} downloaded",
 "Всего": "Total",
 "скачано {0} из ≈ {1}": "{0} of ≈ {1} downloaded",
+"Видеокарты нет — Тиберий будет очень медленным. Выберите модели вручную или режим «Для дома»": "No GPU — Tiberius will be very slow. Choose models manually or pick the “For home” mode",
 "{0} мс": "{0} ms",
 "связь с сервером пакетов Python (pypi.org) рвётся — проверь интернет и запусти установку ещё раз, скачанное заново не качается. Не помогает — запусти установщик от имени администратора: антивирус или брандмауэр иногда не пускают программу в сеть. Подробности: ": "the connection to the Python package server (pypi.org) keeps dropping — check the internet and run the installation again, nothing already downloaded is fetched twice. If that doesn't help, run the installer as administrator: an antivirus or firewall sometimes keeps programs off the network. Details: "
 }</script>
@@ -1113,6 +1151,71 @@ h1 { font: 500 31px/1.1 var(--serif); letter-spacing: .01em; margin: 0 0 6px; }
 .qrimg .s, .qrimg .warnbox { color: #333; padding: 16px; }
 .qrwhere { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
 .qrleft { text-align: center; }
+/* приборы в пульте (GB-41) */
+.grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1240px !important; }
+@media (max-width: 1180px) { .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.prb-mini { cursor: pointer; position: relative; overflow: hidden; transition: border-color .2s, transform .2s; display: flex; flex-direction: column; }
+.prb-mini::before { content: ""; position: absolute; inset: -40% -20% auto auto; width: 260px; height: 260px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc, #6fcf9f) 16%, transparent), transparent 70%); pointer-events: none; }
+.prb-mini:hover, .prb-mini:focus-visible { border-color: color-mix(in srgb, var(--acc, #6fcf9f) 55%, var(--line)); outline: none; }
+.prb-k { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.prb-open { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--dim); }
+.prb-mini:hover .prb-open { color: var(--text); }
+.prb-mini-g { display: flex; justify-content: center; margin: -4px 0 -6px; }
+.pg { display: block; width: 100%; overflow: visible; }
+.pg.mini { max-width: 250px; }
+.pg.big { max-width: 440px; margin: 0 auto; }
+.pg-val, .pg-glow { transition: d .9s cubic-bezier(.2,.8,.2,1); }
+.pg-needle { transition: transform .9s cubic-bezier(.34,1.4,.5,1); }
+.pg-lab { fill: #5d5c62; font: 500 12px var(--sans); }
+.pg-num { fill: var(--text); font: 700 44px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.pg.big .pg-num { font-size: 50px; }
+.pg-unit { fill: var(--acc, #6fcf9f); font: 600 14px var(--sans); letter-spacing: .04em; }
+.prb-brain { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; margin-top: 2px; min-height: 20px; }
+.prb-brain b { font-weight: 600; font-size: 15px; }
+.prb-brain.big { font-size: 15px; margin-top: -6px; }
+.prb-brain.big b { font-size: 19px; }
+.prb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--acc, #6fcf9f); box-shadow: 0 0 10px var(--acc, #6fcf9f); }
+.pv-dim { color: var(--muted); }
+.prb-hw { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pv-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 5px 0; font-variant-numeric: tabular-nums; }
+.pv-row span:first-child { color: var(--muted); }
+.pv-row.pv-sub { font-size: 12.5px; padding-top: 2px; }
+.pv-gpu { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding-top: 4px; }
+.pv-gpu span { white-space: nowrap; }
+.pv-bar { height: 6px; border-radius: 3px; background: #232329; overflow: hidden; margin: 2px 0 4px; }
+.pv-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--acc, #6fcf9f) 60%, #16161a), var(--acc, #6fcf9f)); transition: width .8s ease; }
+.pv-bar i.hot { background: var(--bad); }
+.pv-bar.ram i { background: linear-gradient(90deg, #5c6d8f, var(--info)); }
+.prb-msg { margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #111114; border: 1px dashed var(--line2); text-align: center; }
+.prb-msg b { display: block; font-weight: 600; font-size: 15px; }
+.prb-msg span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.prb-msg.static { border-style: dashed; }
+.prb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; max-width: 1240px; flex-wrap: wrap; }
+.prb-head .btn { margin-top: 6px; }
+.prb-full { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; max-width: 1240px; }
+.prb-gauge-card { display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.prb-gauge-card::before { content: ""; position: absolute; left: 50%; top: 40%; width: 520px; height: 520px; transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc, #6fcf9f) 13%, transparent), transparent 68%); pointer-events: none; }
+.prb-side { display: flex; flex-direction: column; gap: 14px; }
+.prb-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.prb-tile .v { font-size: 34px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.prb-tile .v small { font-size: 15px; font-weight: 600; color: var(--acc, #6fcf9f); }
+.prb-tile .l { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.prb-side .card:last-child { flex: 1; }
+.prb-chart-card { grid-column: 1 / -1; }
+.pc { display: block; width: 100%; height: auto; }
+.pc-lab { fill: #5d5c62; font: 500 12px var(--sans); }
+.prb-legend { display: flex; gap: 14px; text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.prb-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.prb-empty { color: var(--muted); text-align: center; padding: 60px 10px; border: 1px dashed var(--line2); border-radius: 14px; }
+@media (max-width: 1000px) { .prb-full { grid-template-columns: 1fr; } }
+.prb-modal { position: fixed; inset: 0; z-index: 60; display: none; background: rgba(0,0,0,.82); backdrop-filter: blur(8px); }
+.prb-modal.open { display: grid; place-items: center; }
+.prb-modal .in { display: flex; flex-direction: column; align-items: center; gap: 14px; max-height: 96vh; }
+.prb-modal img { max-height: calc(96vh - 80px); max-width: 92vw; border-radius: 18px; border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.prb-modal .acts { display: flex; gap: 8px; }
+.prb-modal a { text-decoration: none; }
 </style>
 </head>
 <body>
@@ -1144,7 +1247,7 @@ const WHO = [["family", "Для дома и семьи", "Несколько ч�
              ["enthusiast", "Я энтузиаст", "Все модели и ключи под рукой, «Приборы» со скоростью ответов, API для своих навыков. Разработчики — сюда же."]];
 let S = {step: 0, data: null, sel: new Set(), commercial: true, onlyFit: false, disks: [], cfg: {}, real: null, installing: false};
 
-const NAV = [[() => "Чат", () => chatHere()], [() => "Сервер", () => overview()], [() => "Нейросети", () => modelsMgr()], [() => "Доступ", () => access()]];
+const NAV = [[() => "Чат", () => chatHere()], [() => "Сервер", () => overview()], [() => "Приборы", () => pribory()], [() => "Нейросети", () => modelsMgr()], [() => "Доступ", () => access()]];
 async function chatHere() {  // чат своего сервера: остановлен — сказать и дать запустить, а не пустую рамку
   const g = enter(), dir = S.inst.dir;
   let v = null;
@@ -1180,7 +1283,7 @@ function rail() {
   }
   if (S.mode !== "wizard") {
     const items = S.mode === "manage" ? NAV : [];
-    $("#steps").innerHTML = items.map(([t], i) => `<button class="${S.nav === i && !S.more ? "cur" : ""}" ${S.busy ? "disabled" : ""} data-n="${i}"><span class="n">${"✦◆●◎"[i]}</span>${esc(t())}</button>`).join("")
+    $("#steps").innerHTML = items.map(([t], i) => `<button class="${S.nav === i && !S.more ? "cur" : ""}" ${S.busy ? "disabled" : ""} data-n="${i}"><span class="n">${"✦◆◔●◎"[i]}</span>${esc(t())}</button>`).join("")
       + (S.mode === "manage" ? `<div class="navsep"></div><button class="${S.more ? "cur" : ""}" data-more="1" ${S.busy ? "disabled" : ""}><span class="n">⋯</span>Ещё…</button>` : "");
     document.querySelectorAll("#steps [data-n]").forEach(b => b.onclick = () => { S.nav = +b.dataset.n; S.more = false; rail(); $("#main").classList.remove("chat"); NAV[S.nav][1](); });
     if ($("#steps [data-more]")) $("#steps [data-more]").onclick = () => more();
@@ -1421,11 +1524,17 @@ function models() {
   $("#simple").onclick = () => { S.expert = false; models(); };
   modelDock();
 }
+// GB-24: на машине без видеокарты для ИИ (NVIDIA или Apple) в режиме «Я энтузиаст» мастер сам ничего не отмечает,
+// и «Дальше — проект» серая без объяснений. Модель за человека не отмечаем — честно говорим, почему так и что делать.
+const NOGPU_HINT = "Видеокарты нет — Тиберий будет очень медленным. Выберите модели вручную или режим «Для дома»";
+const noAiGpu = () => !(S.data && S.data.probe && S.data.probe.gpus || []).some(g => g.vendor === "nvidia" || g.vendor === "apple");
 function modelDock() {
   const t = totals(), over = t.free != null && t.size > t.free;
+  const nogpu = S.who === "enthusiast" && noAiGpu();
   dock(`<div class="sum"><b>${gbs(t.size)}</b> <span style="color:var(--muted)">нужно вместе с программами${t.free != null ? ` · свободно ${gbs(t.free)}` : ""}</span>
     ${t.free != null ? `<div class="bar ${over ? "badbar" : ""}"><i style="width:${Math.min(100, t.size / Math.max(t.free, 1) * 100)}%"></i></div>` : ""}
-    ${over ? `<div style="color:var(--bad);font-size:13px;margin-top:6px">Не хватает места — убери модели или выбери другой диск на шаге «Проект»</div>` : ""}</div>
+    ${over ? `<div style="color:var(--bad);font-size:13px;margin-top:6px">Не хватает места — убери модели или выбери другой диск на шаге «Проект»</div>` : ""}
+    ${nogpu ? `<div class="hint" id="nogpuHint" style="margin-top:6px">${NOGPU_HINT}</div>` : ""}</div>
     ${S.expert ? `<button class="btn" id="chk" title="проверить, что все файлы на месте и сколько они весят">Проверить файлы</button>` : ""}<button class="btn main" id="next" ${S.sel.size ? "" : "disabled"}>Дальше — проект</button>`);
   if ($("#chk")) $("#chk").onclick = async () => {
     $("#chk").disabled = true; $("#chk").textContent = "Сверяю…";
@@ -1439,8 +1548,8 @@ function modelDock() {
 // основные поля — простыми словами; технические — под «Для специалиста»
 const FIELDS = [
   ["name", "Имя помощника", "Так ИИ будет представляться: «Привет, я Tiberius». Можно назвать как угодно — например, по названию проекта.", "Tiberius"],
-  ["admin", "Ваше имя", "Вы получите главный вход: добавлять людей, менять настройки, обновлять. Логин и пароль покажем в конце.", "Например, Пётр"],
-  ["support", "Кому писать, если сломается", "Телефон или Telegram того, кто настраивал. Помощник сам подскажет этот контакт, если не справится. Можно не заполнять.", "Например, Пётр, @telegram"],
+  ["admin", "Ваше имя", "Вы получите главный вход: добавлять людей, менять настройки, обновлять. Логин и пароль покажем в конце.", "Например, автор"],
+  ["support", "Кому писать, если сломается", "Телефон или Telegram того, кто настраивал. Помощник сам подскажет этот контакт, если не справится. Можно не заполнять.", "Например, автор, @telegram"],
 ];
 const ADV = [
   ["project", "Короткое имя проекта", "Латиницей, для папок и ярлыков. Обычно не трогать.", "studio"],
@@ -1771,12 +1880,15 @@ async function overview() {
   const g = enter();
   const x = S.inst; hideDock();
   const pick = S.home.installs.length > 1 ? `<div class="row" style="margin-bottom:18px">${S.home.installs.map((y, i) => `<button class="btn ${y.dir === x.dir ? "main" : ""}" data-pi="${i}">${esc(y.name)}</button>`).join("")}</div>` : "";
-  $("#main").innerHTML = `${pick}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;max-width:900px;flex-wrap:wrap"><div><h1>Сервер</h1><p class="lead">${esc(x.name)} · ${esc(x.dir)}</p></div>
+  $("#main").innerHTML = `${pick}<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;max-width:1240px;flex-wrap:wrap"><div><h1>Сервер</h1><p class="lead">${esc(x.name)} · ${esc(x.dir)}</p></div>
       <div class="row" style="margin-top:14px"><button class="btn" id="chat" title="Чат в своём окне, отдельно от этого">Чат в отдельном окне</button></div></div>
-    <div class="grid" style="max-width:900px">
+    <div class="grid grid3" style="max-width:1240px">
       <div class="card"><div class="k">Состояние</div><div id="svc"><div class="s">Проверяю…</div></div></div>
       <div class="card"><div class="k">Версия</div><div class="v">${esc(x.version)}</div><div class="s" id="upd">Проверяю обновления…</div><div id="updb"></div></div>
+      ${prbMiniHtml()}
     </div>`;
+  { const m = $("#prbMini"); m.onclick = () => { S.nav = 2; S.more = false; rail(); pribory(); };
+    m.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); m.click(); } }; prbLoad(); prbTimer(); }
   document.querySelectorAll("[data-pi]").forEach(b => b.onclick = () => { S.inst = S.home.installs[+b.dataset.pi]; overview(); });
   $("#chat").onclick = async () => {
     let v = {}; try { v = await api("svc", {dir: x.dir}); } catch {}
@@ -2135,6 +2247,312 @@ function whoView() {
     S.maxStep = S.inst ? 1 : 0;
     go(S.inst ? (S.who === "family" ? 2 : 1) : 0);
   };
+}
+
+// ---------- приборы в пульте (GB-41): карточка на «Сервере», пункт меню и полный экран ----------
+const PRBC = { "llama.cpp": "#6fcf9f", ollama: "#b69cff" };
+let PRB = null, PRBT = null, PRB_SHOWN = null, PRB_CARD_URL = null;
+const prbT = s => (window.TI_TR ? window.TI_TR(s) : s);
+const prbNum = v => !v ? "—" : v >= 100 ? String(Math.round(v)) : v.toFixed(1);
+const prbEng = d => ((d && d.last && d.last.engine) || "llama.cpp");
+const prbBrain = r => { if (!r) return ""; const m = (r.model || "").toLowerCase();
+  if (r.engine === "llama.cpp") return !m || m.includes("qwen") ? "Qwen4" : r.model;
+  if (m.includes("gemma")) return "Gemma"; if (m.includes("qwen")) return "Qwen"; return (r.model || "").split(":")[0] || "Ollama"; };
+const prbAgo = t => { const s = Math.max(0, Math.round(Date.now() / 1000 - t));
+  if (s < 60) return prbT(`${s} с назад`); if (s < 3600) return prbT(`${Math.round(s / 60)} мин назад`);
+  return prbT(`${Math.round(s / 3600)} ч назад`); };
+function prbScale(d) {  // шкала спидометра: 100, 150, 200… — чтобы стрелка не упиралась
+  const xs = ((d && d.hist) || []).map(r => r.gen_tps || 0).concat([d && d.last ? d.last.gen_tps || 0 : 0]);
+  const mx = Math.max(0, ...xs);
+  return mx <= 100 ? 100 : Math.ceil(mx * 1.1 / 50) * 50;
+}
+const prbPt = (cx, cy, r, a) => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)];
+function prbArc(cx, cy, r, a0, a1) {
+  const [x0, y0] = prbPt(cx, cy, r, a0), [x1, y1] = prbPt(cx, cy, r, a1);
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function prbGauge(id, size) {  // size: "mini" | "big"
+  const cx = 150, cy = 142, R = 112, a0 = 150, a1 = 390, span = a1 - a0;
+  let ticks = "";
+  for (let i = 0; i <= 20; i++) {
+    const a = a0 + span * i / 20, big = i % 5 === 0;
+    const [x0, y0] = prbPt(cx, cy, R - 14, a), [x1, y1] = prbPt(cx, cy, R - (big ? 26 : 21), a);
+    ticks += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${big ? "#6b6970" : "#3a3a42"}" stroke-width="${big ? 2 : 1.2}" stroke-linecap="round"/>`;
+  }
+  let labels = "";
+  for (let i = 0; i <= 4; i++) {
+    const a = a0 + span * i / 4, [x, y] = prbPt(cx, cy, R - 36, a);
+    labels += `<text class="pg-lab" data-i="${i}" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle"></text>`;
+  }
+  return `<svg class="pg ${size}" id="${id}" viewBox="0 0 300 262" aria-hidden="true">
+    <defs><linearGradient id="${id}g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#6fcf9f" stop-opacity=".55"/><stop offset="1" stop-color="#6fcf9f"/></linearGradient>
+      <filter id="${id}s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+    <path d="${prbArc(cx, cy, R, a0, a1)}" fill="none" stroke="#232329" stroke-width="12" stroke-linecap="round"/>
+    <path class="pg-glow" d="${prbArc(cx, cy, R, a0, a0)}" fill="none" stroke="#6fcf9f" stroke-width="14" stroke-linecap="round" opacity=".35" filter="url(#${id}s)"/>
+    <path class="pg-val" d="${prbArc(cx, cy, R, a0, a0)}" fill="none" stroke="url(#${id}g)" stroke-width="12" stroke-linecap="round"/>
+    ${ticks}${labels}
+    <g class="pg-needle" style="transform:rotate(${a0 + 90}deg);transform-origin:${cx}px ${cy}px">
+      <path d="M ${cx - 3.2} ${cy} L ${cx} ${cy - R + 30} L ${cx + 3.2} ${cy} Z" fill="#ece8df"/>
+    </g>
+    <circle cx="${cx}" cy="${cy}" r="9" fill="#16161a" stroke="#ece8df" stroke-width="2.5"/>
+    <text class="pg-num" x="${cx}" y="${cy + 84}" text-anchor="middle">—</text>
+    <text class="pg-unit" x="${cx}" y="${cy + 106}" text-anchor="middle">ток/с</text>
+  </svg>`;
+}
+function prbSetGauge(id, value, scale, accent, animate = true) {
+  const svg = document.getElementById(id); if (!svg) return;
+  const a0 = 150, span = 240, f = value > 0 ? Math.min(1, value / scale) : 0, a = a0 + span * f;
+  const cx = 150, cy = 142, R = 112;
+  const val = svg.querySelector(".pg-val"), glow = svg.querySelector(".pg-glow"), needle = svg.querySelector(".pg-needle");
+  const dd = f > 0.002 ? prbArc(cx, cy, R, a0, Math.max(a, a0 + 0.5)) : "";
+  val.setAttribute("d", dd); glow.setAttribute("d", dd);
+  val.setAttribute("stroke", `url(#${id}g)`);
+  svg.querySelector(`#${id}g stop:first-child`).setAttribute("stop-color", accent);
+  svg.querySelector(`#${id}g stop:last-child`).setAttribute("stop-color", accent);
+  glow.setAttribute("stroke", accent);
+  needle.style.transform = `rotate(${a + 90}deg)`;
+  svg.querySelectorAll(".pg-lab").forEach(t => { const i = +t.dataset.i; const v = scale * i / 4; t.textContent = Number.isInteger(v) ? v : v.toFixed(0); });
+  const num = svg.querySelector(".pg-num");
+  const from = +num.dataset.v || 0, to = value || 0;
+  num.dataset.v = to;
+  if (!animate || from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) { num.textContent = to ? prbNum(to) : "—"; return; }
+  const t0 = performance.now(), dur = 900;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3), v = from + (to - from) * e;
+    num.textContent = to || from ? prbNum(v) : "—"; if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function prbVram(h, compact) {
+  if (!h || !h.vram_total_gb) return `<div class="pv-row"><span>Видеопамять</span><span class="pv-dim">нет данных</span></div>`;
+  const p = Math.min(100, Math.round(h.vram_used_gb / h.vram_total_gb * 100));
+  return `<div class="pv-row"><span>Видеопамять</span><span>${h.vram_used_gb} / ${h.vram_total_gb} ГБ</span></div>
+    <div class="pv-bar"><i class="${p >= 92 ? "hot" : ""}" style="width:${p}%"></i></div>
+    ${compact ? "" : ""}`;
+}
+function prbTemp(h) {
+  const bits = [];
+  if (h && h.temp !== null && h.temp !== undefined) bits.push(`${Math.round(h.temp)}°C`);
+  if (h && h.util !== null && h.util !== undefined) bits.push(`загрузка ${Math.round(h.util)}%`);
+  if (h && h.power_w) bits.push(`${Math.round(h.power_w)} Вт`);
+  return bits.join(" · ");
+}
+function prbStateMsg(d) {
+  if (!d || d.state === "off") return ["Бот выключен", "Запусти его в карточке «Состояние» — скорость ответов появится здесь."];
+  return ["Замеров пока нет", "Задай боту вопрос — после ответа здесь будет скорость."];
+}
+// --- карточка на «Сервере»
+function prbMiniHtml() {
+  return `<div class="card prb-mini" id="prbMini" role="button" tabindex="0" title="Открыть «Приборы»">
+    <div class="k prb-k"><span>Приборы</span><span class="prb-open">Подробнее →</span></div>
+    <div class="prb-mini-g">${prbGauge("pgMini", "mini")}</div>
+    <div class="prb-brain" id="prbMiniBrain"></div>
+    <div class="prb-hw" id="prbMiniHw"></div>
+    <div class="prb-msg" id="prbMiniMsg" hidden></div>
+  </div>`;
+}
+function prbDrawMini() {
+  const card = $("#prbMini"); if (!card) return;
+  const d = PRB, h = (d && d.hw) || {}, r = d && d.state === "ok" ? d.last : null;
+  const acc = PRBC[prbEng(d)] || "#6fcf9f";
+  card.style.setProperty("--acc", acc);
+  prbSetGauge("pgMini", r ? r.gen_tps : 0, prbScale(d), acc);
+  const brain = $("#prbMiniBrain"), hw = $("#prbMiniHw"), msg = $("#prbMiniMsg");
+  if (r) {
+    brain.innerHTML = `<span class="prb-dot"></span><b>${esc(prbBrain(r))}</b><span class="pv-dim">${esc(r.engine)}</span><span class="pv-dim">· ${esc(prbAgo(r.t))}</span>`;
+    msg.hidden = true;
+  } else {
+    const [t, s] = prbStateMsg(d);
+    brain.innerHTML = "";
+    msg.hidden = false; msg.innerHTML = `<b>${t}</b><span>${s}</span>`;
+  }
+  hw.innerHTML = prbVram(h) + (h && h.name || prbTemp(h) ? `<div class="pv-gpu"><span>${esc((h && h.name) || "")}</span><span>${esc(prbTemp(h))}</span></div>` : "");
+}
+// --- плавный график
+function prbSmooth(pts) {  // монотонный кубический сплайн: кривая не вылетает выше и ниже соседних точек
+  const n = pts.length;
+  if (n < 2) return n ? `M ${pts[0][0]} ${pts[0][1]}` : "";
+  const dx = [], dy = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx.push(pts[i + 1][0] - pts[i][0]); dy.push(pts[i + 1][1] - pts[i][1]); m.push(dx[i] ? dy[i] / dx[i] : 0); }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2);
+  t.push(m[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], h = Math.hypot(a, b);
+    if (h > 3) { t[i] = 3 * a / h * m[i]; t[i + 1] = 3 * b / h * m[i]; }
+  }
+  let p = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    p += ` C ${(pts[i][0] + h).toFixed(1)} ${(pts[i][1] + t[i] * h).toFixed(1)}, ${(pts[i + 1][0] - h).toFixed(1)} ${(pts[i + 1][1] - t[i + 1] * h).toFixed(1)}, ${pts[i + 1][0].toFixed(1)} ${pts[i + 1][1].toFixed(1)}`;
+  }
+  return p;
+}
+function prbChart(hist, W = 640, H = 220) {
+  const xs = (hist || []).filter(r => r.gen_tps > 0);
+  if (!xs.length) return `<div class="prb-empty">График появится после первого ответа.</div>`;
+  const L = 44, Rr = 18, T = 18, B = 30, mx = Math.max(...xs.map(r => r.gen_tps)) * 1.2, n = xs.length;
+  const X = i => n === 1 ? (L + W - Rr) / 2 : L + i * (W - L - Rr) / (n - 1), Y = v => T + (1 - v / mx) * (H - T - B);
+  const pts = xs.map((r, i) => [X(i), Y(r.gen_tps)]);
+  let grid = "";
+  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, y = Y(v);
+    grid += `<line x1="${L}" x2="${W - Rr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#24242a"/><text x="${L - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="pc-lab">${Math.round(v)}</text>`; }
+  const line = prbSmooth(pts);
+  const area = n > 1 ? `${line} L ${pts[n - 1][0].toFixed(1)} ${H - B} L ${pts[0][0].toFixed(1)} ${H - B} Z` : "";
+  const dots = xs.map((r, i) => `<circle cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="${i === n - 1 ? 5.5 : 3.5}" fill="${PRBC[r.engine] || "#ece8df"}" stroke="#111114" stroke-width="1.5"><title>${esc(prbT(`${prbBrain(r)} · ${prbNum(r.gen_tps)} ток/с`))}</title></circle>`).join("");
+  return `<svg class="pc" viewBox="0 0 ${W} ${H}" aria-label="График скорости последних ответов">
+    <defs><linearGradient id="pcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fcf9f" stop-opacity=".35"/><stop offset="1" stop-color="#6fcf9f" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${area ? `<path d="${area}" fill="url(#pcg)"/>` : ""}<path d="${line}" fill="none" stroke="#6fcf9f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+}
+// --- полный экран
+async function pribory() {
+  const g = enter();
+  hideDock();
+  const x = S.inst;
+  $("#main").innerHTML = `<div class="prb-head"><div><h1>Приборы</h1><p class="lead">${esc(x.name)} · скорость ответов, мозг и видеокарта</p></div>
+      <button class="btn" id="prbCardBtn">Карточка для скрина</button></div>
+    <div class="prb-full" id="prbFull">
+      <div class="card prb-gauge-card"><div class="k">Скорость последнего ответа</div>${prbGauge("pgBig", "big")}<div class="prb-brain big" id="prbBigBrain"></div></div>
+      <div class="prb-side">
+        <div class="prb-tiles" id="prbTiles"></div>
+        <div class="card"><div class="k">Железо</div><div id="prbHw"></div></div>
+      </div>
+      <div class="card prb-chart-card"><div class="k prb-k"><span>Скорость ответа · последние ответы</span>
+        <span class="prb-legend"><span><i style="background:${PRBC["llama.cpp"]}"></i>llama.cpp · Qwen4</span><span><i style="background:${PRBC.ollama}"></i>Ollama · Gemma</span></span></div>
+        <div id="prbChart"></div></div>
+    </div>`;
+  $("#prbCardBtn").onclick = prbCard;
+  await prbLoad();
+  if (gone(g)) return;
+  prbTimer();
+}
+function prbTimer() {
+  clearInterval(PRBT);
+  PRBT = setInterval(() => { if ($("#prbMini") || $("#prbFull")) prbLoad(); else clearInterval(PRBT); }, 2500);
+}
+async function prbLoad() {
+  if (!S.inst) return;
+  try { PRB = await api("stats", {dir: S.inst.dir}); } catch (e) { PRB = {state: "off", hw: {}, error: e.message}; }
+  prbDrawMini(); prbDrawFull();
+}
+function prbDrawFull() {
+  if (!$("#prbFull")) return;
+  const d = PRB || {}, h = d.hw || {}, r = d.state === "ok" ? d.last : null, acc = PRBC[prbEng(d)] || "#6fcf9f";
+  $("#prbFull").style.setProperty("--acc", acc);
+  prbSetGauge("pgBig", r ? r.gen_tps : 0, prbScale(d), acc);
+  const brain = $("#prbBigBrain");
+  if (r) brain.innerHTML = `<span class="prb-dot"></span><b>${esc(prbBrain(r))}</b><span class="pv-dim">${esc(r.engine)}</span><span class="pv-dim">· ${esc(prbAgo(r.t))}</span>`;
+  else { const [t, s] = prbStateMsg(d); brain.innerHTML = `<div class="prb-msg static"><b>${t}</b><span>${s}</span></div>`; }
+  const tile = (v, u, l) => `<div class="card prb-tile"><div class="v">${v}${u ? ` <small>${u}</small>` : ""}</div><div class="l">${l}</div></div>`;
+  $("#prbTiles").innerHTML = tile(prbNum(r && r.prompt_tps), "ток/с", "чтение запроса") + tile(r && r.ttft ? r.ttft.toFixed(1) : "—", "с", "до первого слова")
+    + tile(prbNum(d.avg_tps), "ток/с", "в среднем") + tile(prbNum(d.best_tps), "ток/с", "лучший ответ");
+  let hw = "";
+  if (h.name) hw += `<div class="pv-row"><span>Видеокарта</span><span>${esc(h.name)}</span></div>`;
+  hw += prbVram(h);
+  if (h.temp !== null && h.temp !== undefined) hw += `<div class="pv-row"><span>Температура</span><span>${Math.round(h.temp)}°C</span></div>`;
+  if (h.util !== null && h.util !== undefined) hw += `<div class="pv-row"><span>Загрузка видеокарты</span><span>${Math.round(h.util)}%</span></div>`;
+  if (h.power_w) hw += `<div class="pv-row"><span>Питание</span><span>${Math.round(h.power_w)} Вт</span></div>`;
+  if (h.ram_total_gb) { const p = Math.min(100, Math.round(h.ram_used_gb / h.ram_total_gb * 100));
+    hw += `<div class="pv-row"><span>Оперативка</span><span>${h.ram_used_gb} / ${h.ram_total_gb} ГБ</span></div><div class="pv-bar ram"><i style="width:${p}%"></i></div>`; }
+  if (d.state === "off") hw += `<div class="pv-row pv-sub"><span>Бот</span><span class="pv-dim">выключен</span></div>`;
+  $("#prbHw").innerHTML = hw;
+  $("#prbChart").innerHTML = d.state === "ok" ? prbChart(d.hist) : `<div class="prb-empty">${prbStateMsg(d)[0]}</div>`;
+  $("#prbCardBtn").disabled = !r;
+}
+// --- карточка для скрина (1080×1350, как в приложении, но со спидометром)
+function prbRR(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+function prbGaugeCanvas(x, cx, cy, R, value, scale, acc) {
+  const a0 = 150 * Math.PI / 180, span = 240 * Math.PI / 180, f = value > 0 ? Math.min(1, value / scale) : 0;
+  x.lineCap = "round";
+  x.beginPath(); x.arc(cx, cy, R, a0, a0 + span); x.strokeStyle = "#232329"; x.lineWidth = 26; x.stroke();
+  if (f > 0) {
+    const gr = x.createLinearGradient(cx - R, cy + R, cx + R, cy - R); gr.addColorStop(0, acc + "88"); gr.addColorStop(1, acc);
+    x.save(); x.shadowColor = acc + "99"; x.shadowBlur = 40;
+    x.beginPath(); x.arc(cx, cy, R, a0, a0 + span * f); x.strokeStyle = gr; x.lineWidth = 26; x.stroke(); x.restore();
+  }
+  for (let i = 0; i <= 20; i++) {
+    const a = a0 + span * i / 20, big = i % 5 === 0;
+    x.beginPath(); x.moveTo(cx + (R - 30) * Math.cos(a), cy + (R - 30) * Math.sin(a)); x.lineTo(cx + (R - (big ? 56 : 46)) * Math.cos(a), cy + (R - (big ? 56 : 46)) * Math.sin(a));
+    x.strokeStyle = big ? "#6b6970" : "#3a3a42"; x.lineWidth = big ? 4 : 2.5; x.stroke();
+  }
+  x.font = `500 26px ${PF}`; x.fillStyle = "#6b6970"; x.textAlign = "center"; x.textBaseline = "middle";
+  for (let i = 0; i <= 4; i++) { const a = a0 + span * i / 4; if (i === 0 || i === 4) continue;  // 0 и максимум внизу налезали бы на большое число
+    x.fillText(String(Math.round(scale * i / 4)), cx + (R - 86) * Math.cos(a), cy + (R - 86) * Math.sin(a)); }
+  const a = a0 + span * f;
+  x.save(); x.translate(cx, cy); x.rotate(a + Math.PI / 2);
+  x.beginPath(); x.moveTo(-7, 0); x.lineTo(0, -R + 64); x.lineTo(7, 0); x.closePath(); x.fillStyle = "#ece8df"; x.fill(); x.restore();
+  x.beginPath(); x.arc(cx, cy, 18, 0, Math.PI * 2); x.fillStyle = "#16161a"; x.fill(); x.strokeStyle = "#ece8df"; x.lineWidth = 5; x.stroke();
+}
+const PF = '"Onest", "Segoe UI", sans-serif';
+async function prbDrawCard(d) {
+  const r = d.last || {}, h = d.hw || {}, acc = PRBC[r.engine] || "#6fcf9f";
+  try { await Promise.all([document.fonts.load(`700 200px ${PF}`), document.fonts.load(`400 30px ${PF}`)]); } catch {}
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = "#0b0b0d"; x.fillRect(0, 0, W, H);
+  const g = x.createRadialGradient(W / 2, 520, 40, W / 2, 520, 760); g.addColorStop(0, acc + "2e"); g.addColorStop(1, "#0b0b0d00");
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.textBaseline = "alphabetic"; x.textAlign = "left";
+  // логотип как в пульте: кружок с T
+  x.beginPath(); x.arc(128, 118, 48, 0, Math.PI * 2); x.fillStyle = "#16161a"; x.fill(); x.strokeStyle = "#2f2f36"; x.lineWidth = 2; x.stroke();
+  x.fillStyle = "#ece8df"; x.font = `500 50px ${PF}`; x.textAlign = "center"; x.fillText("T", 128, 136);
+  x.textAlign = "left"; x.fillStyle = "#ece9e2"; x.font = `600 54px ${PF}`; x.fillText("Tiberius", 200, 122);
+  x.fillStyle = "#8c8a90"; x.font = `400 28px ${PF}`; x.fillText(prbT("локальный ИИ · без облака"), 200, 162);
+  x.textAlign = "right"; x.fillStyle = "#8c8a90"; x.font = `500 26px ${PF}`; x.fillText(prbT("ПРИБОРЫ"), W - 80, 128); x.textAlign = "left";
+  prbGaugeCanvas(x, W / 2, 600, 290, r.gen_tps || 0, prbScale(d), acc);
+  const big = prbNum(r.gen_tps);
+  x.font = `700 150px ${PF}`; const bigW = x.measureText(big).width;
+  x.font = `600 40px ${PF}`; const unitW = x.measureText(prbT("ток/с")).width;
+  const bx = (W - (bigW + 16 + unitW)) / 2;
+  x.textAlign = "left"; x.fillStyle = "#ece9e2"; x.font = `700 150px ${PF}`; x.fillText(big, bx, 775);
+  x.fillStyle = acc; x.font = `600 40px ${PF}`; x.fillText(prbT("ток/с"), bx + bigW + 16, 775);
+  // мозг
+  const brain = prbBrain(r);
+  x.font = `600 36px ${PF}`; const bw = x.measureText(brain).width;
+  x.font = `400 30px ${PF}`; const ew = x.measureText(r.engine || "").width;
+  const pw = bw + ew + 70, px = (W - pw) / 2;
+  prbRR(x, px, 862, pw, 64, 32); x.fillStyle = "#16161a"; x.fill(); x.strokeStyle = acc + "66"; x.lineWidth = 2; x.stroke();
+  x.beginPath(); x.arc(px + 30, 894, 8, 0, Math.PI * 2); x.fillStyle = acc; x.fill();
+  x.textAlign = "left"; x.fillStyle = "#ece9e2"; x.font = `600 36px ${PF}`; x.fillText(brain, px + 50, 906);
+  x.fillStyle = "#8c8a90"; x.font = `400 30px ${PF}`; x.fillText(r.engine || "", px + 50 + bw + 18, 905);
+  // плитки
+  [[prbNum(r.prompt_tps), prbT("ток/с"), prbT("чтение запроса")], [r.ttft ? r.ttft.toFixed(1) : "—", prbT("с"), prbT("до первого слова")],
+   [h.vram_total_gb ? `${h.vram_used_gb}/${h.vram_total_gb}` : "—", prbT("ГБ"), prbT("видеопамять")]].forEach(([v, u, l], i) => {
+    const X0 = 80 + i * 313;
+    prbRR(x, X0, 960, 293, 170, 28); x.fillStyle = "#16161a"; x.fill(); x.strokeStyle = "#24242a"; x.lineWidth = 2; x.stroke();
+    x.fillStyle = "#ece9e2"; x.font = `700 64px ${PF}`; x.fillText(v, X0 + 28, 1052);
+    const vw = x.measureText(v).width; x.fillStyle = acc; x.font = `600 28px ${PF}`; x.fillText(u, X0 + 28 + vw + 10, 1052);
+    x.fillStyle = "#8c8a90"; x.font = `400 26px ${PF}`; x.fillText(l, X0 + 28, 1098);
+  });
+  // график
+  const xs = (d.hist || []).filter(q => q.gen_tps > 0);
+  if (xs.length > 1) {
+    const mx = Math.max(...xs.map(q => q.gen_tps)) * 1.2, n = xs.length, L = 80, R = 1000, T = 1150, B = 1230;
+    const PX = i => L + i * (R - L) / (n - 1), PY = v => B - v / mx * (B - T);
+    const pts = xs.map((q, i) => [PX(i), PY(q.gen_tps)]);
+    const path = new Path2D(prbSmooth(pts));
+    const ap = new Path2D(prbSmooth(pts) + ` L ${pts[n - 1][0]} ${B} L ${pts[0][0]} ${B} Z`);
+    const gr = x.createLinearGradient(0, T, 0, B); gr.addColorStop(0, acc + "55"); gr.addColorStop(1, acc + "00");
+    x.fillStyle = gr; x.fill(ap);
+    x.strokeStyle = acc; x.lineWidth = 4; x.lineJoin = "round"; x.stroke(path);
+    xs.forEach((q, i) => { x.beginPath(); x.arc(PX(i), PY(q.gen_tps), i === n - 1 ? 8 : 5, 0, 7); x.fillStyle = PRBC[q.engine] || acc; x.fill(); });
+  }
+  x.fillStyle = "#8c8a90"; x.font = `400 26px ${PF}`;
+  const hw = [h.name, h.temp !== null && h.temp !== undefined ? `${Math.round(h.temp)}°C` : ""].filter(Boolean).join("  ·  ");
+  x.fillText(hw, 80, 1300);
+  x.textAlign = "right";
+  x.fillText(new Date((r.t || Date.now() / 1000) * 1000).toLocaleString(localStorage.getItem("tib.lang") === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }), W - 80, 1300);
+  return c;
+}
+async function prbCard() {
+  if (!PRB || PRB.state !== "ok" || !PRB.last) return;
+  const c = await prbDrawCard(PRB), url = c.toDataURL("image/png");
+  PRB_CARD_URL = url;
+  let m = $("#prbModal");
+  if (!m) { m = document.createElement("div"); m.id = "prbModal"; m.className = "prb-modal"; document.body.appendChild(m); }
+  m.innerHTML = `<div class="in"><img src="${url}" alt="Карточка для скрина"><div class="acts"><a class="btn main" download="tiberius-pribory.png" href="${url}">Скачать PNG</a><button class="btn" id="prbModalX">Закрыть</button></div></div>`;
+  m.classList.add("open");
+  $("#prbModalX").onclick = () => m.classList.remove("open");
+  m.onclick = e => { if (e.target === m) m.classList.remove("open"); };
 }
 
 (async () => {

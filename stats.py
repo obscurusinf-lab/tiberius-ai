@@ -7,7 +7,7 @@ bot.py после каждого ответа модели зовёт record(): 
 hw() — видеокарта (nvidia-smi, если есть) и оперативка; нет nvidia-smi — пусто, без ошибок.
 Только стандартная библиотека; данные — в памяти (после перезапуска история пустая). Тексты для людей — в bot.py и web/.
 """
-import collections, os, subprocess, threading, time
+import collections, json, os, subprocess, threading, time
 
 KEEP = 60                       # ответов в истории (на графике — последние 30)
 RING = collections.deque(maxlen=KEEP)
@@ -67,7 +67,62 @@ def record(engine, j, t0=None, first=None, model=None, ctx=None, stream=False):
     with LOCK:
         RING.append(r)
         COUNT[0] += 1
+    PENDING.r = r          # строка «Qwen4 · 72 ток/с» под ответом в веб-чате: app.py заберёт её у ближайшего итогового сообщения
+    PENDING.n = COUNT[0]
+    _dump()
     return r
+
+
+# ---------- для пульта (studio/) и строки под ответом ----------
+# Пульт — отдельная программа, память бота ей не видна. Поэтому после каждого ответа stats.py кладёт снимок
+# (последний ответ, история, счётчик, pid бота) в stats_live.json рядом с собой, а пульт его читает.
+# Файл только на этом компьютере, в git не идёт (.gitignore). Пишется атомарно, ошибка записи ничего не ломает.
+LIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stats_live.json")
+PENDING = threading.local()
+
+
+def _dump():
+    try:
+        d = snapshot(KEEP, hardware=False)
+        d["pid"] = os.getpid()
+        tmp = f"{LIVE}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, LIVE)
+    except Exception:
+        pass
+
+
+def take_pending(max_age=120):
+    """запись скорости, которую ещё не показали под ответом в этом потоке (один чат — один поток). → запись или None.
+    Забирается один раз; старше max_age секунд — не показываю (ответ модели был давно, сообщение уже другое)"""
+    r = getattr(PENDING, "r", None)
+    PENDING.r = None
+    if not r or time.time() - r.get("t", 0) > max_age:
+        return None
+    return dict(r)
+
+
+def read_live(path=None):
+    """снимок из stats_live.json (для пульта). → словарь или None"""
+    try:
+        with open(path or LIVE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+def brain_label(model, engine):
+    """короткое имя мозга для людей: «Qwen4», «Gemma»…"""
+    m = (model or "").lower()
+    if engine == "llama.cpp":
+        return "Qwen4" if (not m or "qwen" in m) else model
+    if "gemma" in m:
+        return "Gemma"
+    if "qwen" in m:
+        return "Qwen"
+    return (model or "").split(":")[0] or "Ollama"
 
 
 def history(n=30):
@@ -84,6 +139,8 @@ def reset():
     with LOCK:
         RING.clear()
         COUNT[0] = 0
+    PENDING.r = None
+    _dump()
 
 
 # ---------- железо ----------
@@ -153,9 +210,9 @@ def hw(max_age=2.5):
     return dict(HW["d"])
 
 
-def snapshot(n=30):
+def snapshot(n=30, hardware=True):
     """всё для экрана: последний ответ, история (для графика), средние, железо"""
     hist = history(n)
     sp = [r["gen_tps"] for r in hist if r["gen_tps"]]
-    return {"last": hist[-1] if hist else None, "count": COUNT[0], "hist": hist, "hw": hw(),
+    return {"last": hist[-1] if hist else None, "count": COUNT[0], "hist": hist, "hw": hw() if hardware else {},
             "avg_tps": _rnd(sum(sp) / len(sp)) if sp else 0.0, "best_tps": max(sp) if sp else 0.0}

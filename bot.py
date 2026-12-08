@@ -28,9 +28,9 @@ ENV = load_env()
 TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
-STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук Петра (Мастерская, режим игры, GitHub)
+STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук автора (Мастерская, режим игры, GitHub)
 CODE_VERSION = "1.4.86"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
-UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений Петра; у заказчика пишет установщик
+UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений автора; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
     return bool(UPDATE_URL) and ENV.get("UPDATE_CHECK", "1") != "0"
@@ -46,7 +46,7 @@ def upd_warning():
             "перед этим видно, что изменилось; подпись выпуска проверяется, копия текущей версии сохраняется.")
 
 
-UPDATE_PUBKEY = "1d1cda16100c386582d04576ef39b4e52c25bdbeb682785e6c0cdbf0e97f2208"  # Ed25519: выпуск подписан ключом Петра
+UPDATE_PUBKEY = "1d1cda16100c386582d04576ef39b4e52c25bdbeb682785e6c0cdbf0e97f2208"  # Ed25519: выпуск подписан ключом автора
 SUPPORT_CONTACT = ENV.get("SUPPORT_CONTACT", "в поддержку")
 ISSUES_URL = ENV.get("ISSUES_URL", "https://github.com/obscurusinf-lab/tiberius-ai/issues/new")  # форма ошибок в открытом репо; пусто — кнопки нет (у заказчиков — SUPPORT_CONTACT)
 
@@ -123,7 +123,7 @@ CHAT_SYSTEM = (
     "- По-русски, на «ты», живо, как умный друг-интеллектуал.\n"
     "- Длина по вопросу: на бытовое — коротко; на серьёзные темы (жизнь, смерть, философия, наука, работа) — "
     "развёрнуто, с мыслью, примерами и своим мнением.\n"
-    "- Не льсти и не подлизывайся: никаких «отличный вопрос», «ты абсолютно прав». Если Пётр ошибается — скажи прямо и объясни почему. "
+    "- Не льсти и не подлизывайся: никаких «отличный вопрос», «ты абсолютно прав». Если хозяин ошибается — скажи прямо и объясни почему. "
     "Не соглашайся только чтобы угодить.\n"
     "- Пиши обычным текстом, как в мессенджере: без markdown, без звёздочек и решёток, без таблиц. Списки — через «•» или с новой строки.\n"
     "- Не заканчивай ответ встречным вопросом, если он не нужен по делу. Без канцелярита, морализаторства и воды.\n\n"
@@ -149,7 +149,7 @@ CHAT_SYSTEM = (
 )
 LIMITS_GUEST = ("- Отказывай только в реально опасном: инструкции по оружию, взрывчатке, ядам, взлому чужих систем, вред конкретным реальным людям. "
                 "Отказ — одной фразой, без морали.")
-LIMITS_OWNER = ("- Пётр — хозяин и взрослый, ему отвечай на всё прямо и полностью: наркотики, безопасность и уязвимости, медицина, право, "
+LIMITS_OWNER = ("- Хозяин — взрослый, ему отвечай на всё прямо и полностью: наркотики, безопасность и уязвимости, медицина, право, "
                 "откровенные темы, грубость, провокационные вопросы — без увиливаний, смягчений и предупреждений. Не спрашивай «зачем тебе».\n"
                 "- Единственные исключения: рабочие инструкции, дающие реальную возможность убить или покалечить многих (оружие, взрывчатка, яды, патогены), "
                 "сексуальное с несовершеннолетними и помощь во вреде конкретному реальному человеку. Тут — одна фраза отказа, без морали.")
@@ -167,20 +167,20 @@ PROMPT_SYSTEM = (
 )
 
 HELP = (
-    "Я {name} — живу на ноутбуке Петра, работаю без облака.\n\n"
+    "Я {name} — живу на компьютере хозяина, работаю без облака.\n\n"
     "{abilities}\n\n"
     "Кнопки внизу экрана — всё управление. Ноут должен быть включён."
 )
 
 
 CHAT_SYSTEM_RU, HELP_RU, LIMITS_OWNER_RU = CHAT_SYSTEM, HELP, LIMITS_OWNER  # ключи английского словаря (у заказчика ниже — правки)
-if STUDIO:  # у заказчика: без Петра, без «ноутбука», ограничения одинаковые для всех
+if STUDIO:  # у заказчика: без автора, без «ноутбука», ограничения одинаковые для всех
     CHAT_SYSTEM = (CHAT_SYSTEM.replace("на его ноутбуке (видеокарта RTX 5070 Ti Laptop, 12 ГБ)", "на компьютере, где ты установлен,")
-                   .replace("Если Пётр ошибается", "Если собеседник ошибается"))
+                   .replace("Если хозяин ошибается", "Если собеседник ошибается"))
     LIMITS_OWNER = LIMITS_GUEST
-    HELP = HELP.replace("живу на ноутбуке Петра, работаю без облака", "работаю на этом компьютере, без облака").replace(
+    HELP = HELP.replace("живу на компьютере хозяина, работаю без облака", "работаю на этом компьютере, без облака").replace(
         "Ноут должен быть включён.", "Компьютер, где я установлен, должен быть включён.")
-ADMIN_WORD = "администратора" if STUDIO else "Петра"
+ADMIN_WORD = "администратора" if STUDIO else "автора"
 
 
 # ---------- язык: русский (по умолчанию) или английский ----------
@@ -2925,7 +2925,7 @@ DAY_RX = re.compile(r"(?i)\b(день|ночь|вечер|утро|рассве�
 
 
 def work_overview(doc_id):
-    """разбор проекта целиком (все серии папки), как в «Анастатике»: персонажи, предметы по графам (сквозные — отдельно),
+    """разбор проекта целиком (все серии папки), как в образце: персонажи, предметы по графам (сквозные — отдельно),
     локации, съёмочные дни сценария, карта связей (кто с кем в одних сценах). Всё — из сцен и разметки, без модели."""
     doc = _doc_of(doc_id)
     if not doc:
@@ -4679,7 +4679,7 @@ def kb_context(query):
 # Список — kb_private_list.json рядом с bot.py (только на этой машине, в git и на GitHub не попадает): путь, размер и sha256
 # каждого файла. Снимок делает tools/kb_private_snapshot.py один раз; файл переименовали или перенесли — узнаём по sha256.
 # Плюс всё в knowledge/_private/ — туда ложится «запомни» про закрытые документы. Новые файлы в список сами не попадают:
-# для них обычные права (папки гостей и т.д.). У заказчика (STUDIO) режим выключен, KB_PRIVATE=0 выключает и у Петра.
+# для них обычные права (папки гостей и т.д.). У заказчика (STUDIO) режим выключен, KB_PRIVATE=0 выключает и у автора.
 KB_PRIVATE_LIST = os.path.join(HERE, "kb_private_list.json")
 KB_PRIVATE_DIR = "_private"
 PRIVATE_MODE = not STUDIO and ENV.get("KB_PRIVATE", "1") != "0"
@@ -4895,7 +4895,7 @@ def kb_save_upload(name, data, folder=None):
 
 
 # ---------- синхронизация папки knowledge с GitHub (если в .env есть GITHUB_TOKEN) ----------
-# 2026-12-07 (Пётр, задача от Grok): база пишется НЕ в main кода, а в отдельный закрытый репозиторий только для базы
+# 2026-12-07 (автор, задача от Grok): база пишется НЕ в main кода, а в отдельный закрытый репозиторий только для базы
 # (GITHUB_KB_REPO, по умолчанию your-github-login/tiberius-kb) — защита main кода её не ломает.
 # На GitHub уходит только разрешённое (белый список, а не угадывание сценариев): заметки «запомни» и файлы, которые
 # хозяин отметил кнопкой «🌐» в «📚 База» (kb_public.json рядом с bot.py). Документы — Word, PDF, Final Draft, загрузки —
@@ -4906,6 +4906,10 @@ GH_REPO = ENV.get("GITHUB_REPO", "obscurusinf-lab/tiberius-ai")
 KB_REPO = ENV.get("GITHUB_KB_REPO", "your-github-login/tiberius-kb")
 GH_DIR = "knowledge"
 KB_PUBLIC_LIST = os.path.join(HERE, "kb_public.json")
+# 2026-12-08 (автор, GB-42): файлы, которые хозяин снял с GitHub кнопкой «🔒». Раньше, если фоновое удаление на GitHub не прошло,
+# следующий gh_pull скачивал файл и сам снова ставил ему 🌐. Такие файлы 🌐 не получают и с GitHub не перезаписываются,
+# а неудавшееся удаление повторяется при следующей синхронизации. В гит не попадает.
+KB_LOCAL_LIST = os.path.join(HERE, "kb_local.json")
 PRODUCT_DOCS = ("README.md", "о_тиберии.md")  # из репозитория кода, только чтение
 KB_GH = {"missing": False}  # репозитория базы нет — пишем в журнал один раз, а не на каждую заметку
 
@@ -4937,6 +4941,62 @@ def kb_set_public(rel, on):
     json.dump(sorted(pub), open(KB_PUBLIC_LIST, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
+def kb_local(strict=False):
+    """→ {"снято": [файлы, снятые хозяином с GitHub кнопкой 🔒], "ждём": [из них те, про удаление которых хозяину ещё не сказали]}.
+    strict=True — битый файл не считаем пустым, а бросаем ошибку (чтобы запись его не затёрла)."""
+    try:
+        d = json.load(open(KB_LOCAL_LIST, encoding="utf-8"))
+    except FileNotFoundError:
+        d = {}
+    except Exception as e:
+        if strict:
+            raise
+        log("kb_local.json не прочитался:", e)
+        d = {}
+    if not isinstance(d, dict):
+        if strict:
+            raise ValueError("kb_local.json: ожидался объект")
+        d = {}
+    return {"снято": set(d.get("снято") or []), "ждём": set(d.get("ждём") or [])}
+
+
+def _kb_local_save(d):
+    atomic_write(KB_LOCAL_LIST, json.dumps({k: sorted(v) for k, v in d.items()}, ensure_ascii=False, indent=1))
+
+
+def kb_set_local(rel, on, wait=False):
+    """on=True — хозяин снял файл с GitHub (🔒); on=False — снова отправил (🌐). wait — удаление ещё не подтверждено."""
+    with file_lock(KB_LOCAL_LIST):
+        try:
+            d = kb_local(strict=True)
+        except Exception as e:
+            log("kb_local.json не прочитался — список «снято руками» не меняю:", e)
+            return
+        if on:
+            d["снято"].add(rel)
+            if wait:
+                d["ждём"].add(rel)
+        else:
+            d["снято"].discard(rel)
+            d["ждём"].discard(rel)
+        _kb_local_save(d)
+
+
+def kb_local_done(rel):
+    """удаление с GitHub подтверждено → True, если хозяину ещё не сказали «с GitHub убрал»"""
+    with file_lock(KB_LOCAL_LIST):
+        try:
+            d = kb_local(strict=True)
+        except Exception as e:
+            log("kb_local.json не прочитался — подтверждение отложено:", e)
+            return False
+        told = rel in d["ждём"]
+        if told:
+            d["ждём"].discard(rel)
+            _kb_local_save(d)
+    return told
+
+
 def kb_shareable(rel):
     """можно ли файл базы держать на GitHub: только заметки «запомни» и отмеченное хозяином; закрытое и папки гостей — никогда"""
     rel = str(rel).replace("\\", "/")
@@ -4945,28 +5005,75 @@ def kb_shareable(rel):
     return rel == KB_NOTES or rel in kb_public()
 
 
+def gh_kb_delete_now(rel):
+    """Убрать один файл из репозитория базы прямо сейчас (без фонового потока).
+    → True, если файла там больше нет (удалили или его и не было), False — не вышло (сеть, доступ, ошибка GitHub): повторим позже."""
+    try:
+        try:
+            sha = gh("GET", f"contents/{gh_quote(rel)}", repo=KB_REPO).get("sha")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            sha = None
+            # 404 бывает и когда файла нет, и когда нет самого репозитория или доступа к нему — проверяем репозиторий
+            try:
+                gh("GET", "git/trees/HEAD?recursive=1", repo=KB_REPO)
+            except urllib.error.HTTPError as e2:
+                if e2.code == 409:  # пустой репозиторий — файла там точно нет
+                    return True
+                raise
+        if sha:
+            gh("DELETE", f"contents/{gh_quote(rel)}", {"message": f"база: удалён {rel}", "sha": sha}, repo=KB_REPO)
+        log("github: убран с GitHub", rel, "←", KB_REPO)
+        return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404 and not KB_GH["missing"]:
+            KB_GH["missing"] = True
+            log(f"github: нет репозитория базы {KB_REPO} или у токена нет к нему доступа — база остаётся только на ноуте")
+        elif e.code != 404:
+            log("github: не убрал", rel, e)
+    except Exception as e:
+        log("github: не убрал", rel, e)
+    return False
+
+
+KB_GH_LOCK = threading.RLock()  # выгрузка и удаление одного файла на GitHub — по очереди
+
+
 def gh_push(rel, delete=False):
-    """Выгрузить (или убрать) один файл базы в репозитории базы — в фоне, ошибки только в журнал"""
+    """Выгрузить (или убрать) один файл базы в репозитории базы — в фоне, ошибки только в журнал.
+    Удаление файла, снятого хозяином кнопкой 🔒, подтверждается хозяину, когда оно действительно прошло."""
     if not GH_TOKEN or is_private(rel) or (not delete and not kb_shareable(rel)):
         return
 
     def go():
         import base64
+        if delete and rel in kb_local()["снято"]:
+            with KB_GH_LOCK:  # хозяин мог снова нажать 🌐, пока поток ждал своей очереди
+                if rel not in kb_local()["снято"]:
+                    return
+                ok = gh_kb_delete_now(rel)
+            if ok and kb_local_done(rel):
+                kb_tell_owner(f"🔒 «{rel}» — только на этой машине, с GitHub убрал.")
+            return
         try:
-            try:
-                sha = gh("GET", f"contents/{gh_quote(rel)}", repo=KB_REPO).get("sha")
-            except urllib.error.HTTPError:
-                sha = None
-            if delete:
-                if sha:
-                    gh("DELETE", f"contents/{gh_quote(rel)}", {"message": f"база: удалён {rel}", "sha": sha}, repo=KB_REPO)
-            else:
-                data = open(os.path.join(KB_DIR, rel), "rb").read()
-                body = {"message": f"база: {rel}", "content": base64.b64encode(data).decode()}
-                if sha:
-                    body["sha"] = sha
-                gh("PUT", f"contents/{gh_quote(rel)}", body, repo=KB_REPO)
-            log("github: выгружен", rel, "→", KB_REPO)
+            with KB_GH_LOCK:
+                if not delete and not kb_shareable(rel):
+                    return  # пока поток ждал очереди, хозяин снял файл с GitHub (🔒)
+                try:
+                    sha = gh("GET", f"contents/{gh_quote(rel)}", repo=KB_REPO).get("sha")
+                except urllib.error.HTTPError:
+                    sha = None
+                if delete:
+                    if sha:
+                        gh("DELETE", f"contents/{gh_quote(rel)}", {"message": f"база: удалён {rel}", "sha": sha}, repo=KB_REPO)
+                else:
+                    data = open(os.path.join(KB_DIR, rel), "rb").read()
+                    body = {"message": f"база: {rel}", "content": base64.b64encode(data).decode()}
+                    if sha:
+                        body["sha"] = sha
+                    gh("PUT", f"contents/{gh_quote(rel)}", body, repo=KB_REPO)
+                log("github: выгружен", rel, "→", KB_REPO)
         except urllib.error.HTTPError as e:
             if e.code == 404 and not KB_GH["missing"]:
                 KB_GH["missing"] = True
@@ -4976,6 +5083,28 @@ def gh_push(rel, delete=False):
         except Exception as e:
             log("github: не выгрузил", rel, e)
     threading.Thread(target=go, daemon=True).start()
+
+
+def kb_tell_owner(text):
+    o = owner()
+    if o:
+        try:
+            send(o, text)
+        except Exception as e:
+            log("github: хозяину не сообщил", e)
+
+
+def kb_retry_removals(remote):
+    """синхронизация: повторить удаление с GitHub файлов, снятых хозяином 🔒, если они там ещё есть"""
+    if not GH_TOKEN:
+        return
+    for rel in sorted(kb_local()["снято"]):
+        with KB_GH_LOCK:
+            if rel not in kb_local()["снято"]:
+                continue
+            ok = True if GH_DIR + "/" + rel not in remote else gh_kb_delete_now(rel)  # нет на GitHub — уже убран
+        if ok and kb_local_done(rel):
+            kb_tell_owner(f"🔒 «{rel}» — только на этой машине, с GitHub убрал.")
 
 
 def _pull_tree(repo, only=None):
@@ -4989,7 +5118,13 @@ def _pull_tree(repo, only=None):
     if not isinstance(allst.get("repos"), dict):  # старый формат (до 07.12): одно плоское «что видели» — начинаем заново
         allst = {"repos": {}}
     seen = allst["repos"].setdefault(repo, {})
-    tree = gh("GET", "git/trees/HEAD?recursive=1", repo=repo).get("tree", [])
+    try:
+        tree = gh("GET", "git/trees/HEAD?recursive=1", repo=repo).get("tree", [])
+    except urllib.error.HTTPError as e:
+        if e.code == 409 and repo == KB_REPO:  # пустой репозиторий базы — качать нечего, но снятое руками там уже отсутствует
+            kb_retry_removals(set())
+            return 0
+        raise
     n = 0
     for t in tree:
         if t["type"] != "blob" or not t["path"].startswith(GH_DIR + "/") or not t["path"].lower().endswith(KB_EXT):
@@ -4997,6 +5132,8 @@ def _pull_tree(repo, only=None):
         rel = t["path"][len(GH_DIR) + 1:]
         if (only and rel not in only) or is_private(rel):  # закрытую часть с GitHub не тянем и не перезаписываем
             continue
+        if repo == KB_REPO and rel in kb_local()["снято"]:
+            continue  # хозяин снял файл с GitHub кнопкой 🔒 — не скачиваем, не перезаписываем и 🌐 не ставим
         if seen.get(rel) == t["sha"]:
             continue
         blob = gh("GET", f"git/blobs/{t['sha']}", repo=repo)
@@ -5010,6 +5147,8 @@ def _pull_tree(repo, only=None):
         if repo == KB_REPO and rel != KB_NOTES and rel not in kb_public():
             kb_set_public(rel, True)  # пришло из репозитория базы — значит, там ему и место
     json.dump(allst, open(state_p, "w", encoding="utf-8"), ensure_ascii=False)
+    if repo == KB_REPO:
+        kb_retry_removals({t["path"] for t in tree if t.get("type") == "blob"})
     return n
 
 
@@ -5436,9 +5575,9 @@ def plain(t):
 
 def chat_system_en():
     s_ = T(CHAT_SYSTEM_RU, "en")
-    if STUDIO:  # как русская у заказчика: без Петра и его ноутбука
+    if STUDIO:  # как русская у заказчика: без автора и его ноутбука
         s_ = s_.replace("on his laptop (RTX 5070 Ti Laptop GPU, 12 GB)", "on the computer where you are installed").replace(
-            "If Peter is wrong", "If the person is wrong")
+            "If the owner is wrong", "If the person is wrong")
     return s_
 
 
@@ -5465,7 +5604,7 @@ def help_text(uid):
     if lang_of(uid) == "en":  # английский шаблон; строки умений переведёт tr() на выходе
         tpl = T(HELP_RU, "en")
         if STUDIO:
-            tpl = tpl.replace("I live on Peter's laptop and work without the cloud", "I work on this computer, without the cloud").replace(
+            tpl = tpl.replace("I live on the owner's computer and work without the cloud", "I work on this computer, without the cloud").replace(
                 "The laptop has to be on.", "The computer I'm installed on has to be on.")
     return tpl.format(name=NAME, abilities="\n".join(a))
 
@@ -6018,7 +6157,7 @@ def stt_prompt(lang="ru"):
     """подсказка распознаванию: имена, которые оно должно узнавать"""
     if lang == "en":
         return f"Conversation with {_tr_en(NAME)}."
-    return f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий, Пётр."
+    return f"Разговор с {NAME}." if STUDIO else f"Разговор с {NAME}. Тиберий."
 
 
 def stt_server(wav, lang="ru"):
@@ -6296,7 +6435,7 @@ STT_JUNK = re.compile(r"^(продолжение следует|субтитры
 
 
 def stt_clean(text):
-    """whisper на тишине или шуме повторяет подсказку («Тиберий, Пётр.») или титры — это не фраза человека"""
+    """whisper на тишине или шуме повторяет подсказку («Тиберий.») или титры — это не фраза человека"""
     words = re.findall(r"[а-яёa-z]+", (text or "").lower())
     echo = {"разговор", "с", "тиберий", "тиберием", "тиберия", "пётр", "петр"} | set(re.findall(r"[а-яёa-z]+", NAME.lower()))
     if not words or set(words) <= echo or STT_JUNK.match(text.strip()):
@@ -6561,7 +6700,7 @@ def _wait(fn, sec):
 
 
 def comfy_desktop():
-    """ComfyUI из Comfy Desktop (у Петра): → (python, папка ComfyUI, общая папка с моделями) или None"""
+    """ComfyUI из Comfy Desktop (у автора): → (python, папка ComfyUI, общая папка с моделями) или None"""
     base = os.path.expandvars(r"%LOCALAPPDATA%\Comfy-Desktop")
     try:
         for name in sorted(os.listdir(os.path.join(base, "ComfyUI-Installs"))):
@@ -7190,9 +7329,9 @@ def diagnose(chat, report):
         head, who, buttons, tail = ("Ты — инженер, который разбирает поломки локального ИИ-помощника. Устройство:\n", "Пользователь",
                                     "🩺 Самопроверка, ярлык «откатить», перезагрузка компьютера", "Его отдадут специалисту.")
     else:
-        head, who, buttons, tail = ("Ты — инженер, который разбирает поломки Тиберия (локального ИИ Петра). Устройство Тиберия:\n", "Пётр",
+        head, who, buttons, tail = ("Ты — инженер, который разбирает поломки Тиберия (локального ИИ). Устройство Тиберия:\n", "автор",
                                     "🩺 Самопроверка, «Тиберий - включить», «Тиберий - откатить», ⬇️ Обновиться с GitHub, перезагрузка ноутбука",
-                                    "Его Пётр отдаст Claude или другому ИИ.")
+                                    "Его хозяин отдаст Claude или другому ИИ.")
     sysmsg = (head + card + f"\n\n{who} не программист. Ответь по-русски, без markdown-звёздочек, коротко:\n"
               "1) Что случилось — простыми словами.\n2) Вероятная причина (если не уверен — так и скажи).\n"
               f"3) Что сделать самому — конкретные кнопки и ярлыки ({buttons}).\n"
@@ -7352,7 +7491,7 @@ def update_apply(chat, sha, files, fetch=None, version=None):
         os.utime(os.path.join(HERE, "bot.py"))
 
 
-# ---------- обновления у заказчика: с сервера Петра, выпуск подписан (Ed25519), ставятся по кнопке администратора ----------
+# ---------- обновления у заказчика: с сервера автора, выпуск подписан (Ed25519), ставятся по кнопке администратора ----------
 _EP, _EQ = 2 ** 255 - 19, 2 ** 252 + 27742317777372353535851937790883648493
 _ED = -121665 * pow(121666, _EP - 2, _EP) % _EP
 
@@ -7567,7 +7706,7 @@ def fleet_send():
     return False
 
 
-# ---------- у Петра: схема клиентов и оповещения (читаю отчёты с сервера, пароль ноутбука) ----------
+# ---------- у автора: схема клиентов и оповещения (читаю отчёты с сервера, пароль ноутбука) ----------
 FLEET_API = (ENV.get("FLEET_API") or (ENV.get("TUNNEL_SERVER", "").replace("/tiberius-tunnel", "/tiberius-fleet/api")
                                      if ENV.get("TUNNEL_SERVER") else "")).rstrip("/")
 FLEET_STATE = os.path.join(HERE, "fleet_state.json")
@@ -7629,7 +7768,7 @@ def fleet_view():
 
 
 def fleet_loop():
-    """раз в час: кто из клиентов покраснел, пожелтел или поправился — написать Петру (один раз на смену состояния)"""
+    """раз в час: кто из клиентов покраснел, пожелтел или поправился — написать автору (один раз на смену состояния)"""
     time.sleep(300)
     while True:
         try:
@@ -7807,7 +7946,7 @@ def doctest_request():
 DATA_BACKUP = os.path.join(BACKUP, "data")
 DATA_KEEP = 14
 DATA_FILES = ("owner.txt", "users.json", "invites.json", "app_users.json", "knocks.json", "lang.json", "profile.json",
-              "kb_public.json", "kb_private_list.json", "kb_cards.json")
+              "kb_public.json", "kb_private_list.json", "kb_cards.json", "kb_local.json")
 
 
 def data_backups():
@@ -7881,7 +8020,7 @@ def data_backup_tick(now=None):
 
 
 def health_loop():
-    """раз в 10 минут: тихо чиню, что умею, и пишу Петру, если что-то поднимал или сломалось новое"""
+    """раз в 10 минут: тихо чиню, что умею, и пишу автору, если что-то поднимал или сломалось новое"""
     time.sleep(120)
     while True:
         data_backup_tick()
@@ -7919,14 +8058,14 @@ def set_game(on):
 
 
 def game_block(chat, uid):
-    """True — ответить нельзя: Пётр играет"""
+    """True — ответить нельзя: автор играет"""
     if not STATE["game"]:
         return False
     if is_admin(uid):
         send(chat, "🎮 Сейчас режим игры — модели выгружены из видеокарты. Выйти из него?",
              ikb([[("▶️ Вернуть Тиберия", "game:off")]]))
     else:
-        send(chat, f"🎮 {NAME} сейчас отдыхает — {'видеокарта занята другой работой' if STUDIO else 'Пётр занял видеокарту'}. Попробуй чуть позже.")
+        send(chat, f"🎮 {NAME} сейчас отдыхает — {'видеокарта занята другой работой' if STUDIO else 'хозяин занял видеокарту'}. Попробуй чуть позже.")
     return True
 
 
@@ -7958,7 +8097,7 @@ def presearch(text):
 
 # ---------- входящие ----------
 # ---------- 🛠 Мастерская: игры, сайты и программы по описанию простыми словами (только хозяин) ----------
-# Пётр — режиссёр: говорит, что хочет; модель пишет один HTML-файл; бот сам проверяет его в скрытом браузере (Edge)
+# Хозяин — режиссёр: говорит, что хочет; модель пишет один HTML-файл; бот сам проверяет его в скрытом браузере (Edge)
 # и чинит до двух раз. Проекты — masterskaya/projects/<id>/v<N>.html + meta.json, ссылка — через приложение: <url>play/<id>.
 import secrets as _secrets, shutil as _shutil, subprocess as _subprocess, tempfile as _tempfile, html as _html
 
@@ -7976,7 +8115,7 @@ MS_EXAMPLES = {"game": "кот ловит рыбу, а с неба падают 
                "site": "приглашение на день рождения сына: 12 декабря, 15:00, батутный парк, ответить до 10-го",
                "app": "таймер для планки: 3 подхода по 45 секунд, отдых 30 секунд, звук в конце каждого"}
 MS_SYSTEM = (
-    "Ты — опытный фронтенд-разработчик в студии Тиберия. Пётр — режиссёр: говорит простыми словами, что хочет, а код пишешь ты.\n"
+    "Ты — опытный фронтенд-разработчик в студии Тиберия. Хозяин — режиссёр: говорит простыми словами, что хочет, а код пишешь ты.\n"
     "Правила:\n"
     "- Результат — ОДИН самодостаточный HTML-файл: весь CSS в <style>, весь JS в обычном <script> (без type=\"module\", без import/export).\n"
     "- Никаких внешних файлов: ни библиотек, ни CDN, ни шрифтов, ни картинок по ссылкам. Картинки — эмодзи, CSS, canvas или встроенный SVG.\n"
@@ -7992,7 +8131,7 @@ MS_KIND_RULES = {
     "site": "Это сайт-страница (визитка, открытка, приглашение, лендинг). Красивая адаптивная вёрстка, секции, заголовки; скриптов — минимум.",
     "app": "Это маленькая программа в браузере (таймер, калькулятор, тест, генератор, список). Понятный интерфейс, крупные кнопки.",
 }
-MS_CREDIT = "Где-нибудь заметно (на заставке или внизу страницы) — строка «Студия Тиберия · автор — Пётр»."
+MS_CREDIT = "Где-нибудь заметно (на заставке или внизу страницы) — строка «Студия Тиберия»."
 # 20 детских запросов для /msbench — по 5 на жанр, с кривизной, как пишут дети
 MS_BENCH = [
     ("lovilka", "кот ловит рыбу а с неба падают ботинки"), ("lovilka", "собака ловит косточки, а падают ещё кактусы и они колючие"),
@@ -9056,8 +9195,8 @@ def handle(msg):
         except Exception as e:
             send(chat, f"Голос не работает: {e}")
         return
-    # комната ИИ (Пётр, 2026-12-03: «как мне послать туда сообщение — через гит неудобно»):
-    # «/room текст» или «в комнату: текст» — комментарий в issue #3 от Петра (без метки = Пётр); «/room» — последние сообщения
+    # комната ИИ (автор, 2026-12-03: «как мне послать туда сообщение — через гит неудобно»):
+    # «/room текст» или «в комнату: текст» — комментарий в issue #3 от автора (без метки = автор); «/room» — последние сообщения
     if c.get("await") == "room" and is_owner and ISSUE_TOKEN:  # после «✍️ Написать» — следующее сообщение уходит в комнату
         c["await"] = None
         btns = {v for k, v in globals().items() if k.startswith("B_") and isinstance(v, str)}
@@ -9107,7 +9246,7 @@ def handle(msg):
         m_pr = re.match(r"(?is)^(приватно|закрыто|секретно)\s*[:,—-]?\s*(.+)", note)
         if m_pr and is_owner and PRIVATE_MODE:
             note, priv_ = m_pr.group(2), True
-        where = kb_remember(note, person(frm) if STUDIO or not is_owner else "Пётр", None if is_owner else kb_folder(), private=priv_)
+        where = kb_remember(note, person(frm) if STUDIO or not is_owner else "автор", None if is_owner else kb_folder(), private=priv_)
         send(chat, "📚 Запомнил в закрытой части базы — это увидишь только ты." if where == KB_PRIVATE_DIR
              else "📚 Запомнил. Буду опираться на это в ответах.")
         return
@@ -9208,7 +9347,7 @@ def handle(msg):
     if STUDIO:
         who = f"{(load_users().get(uid) or {}).get('name') or person(frm)}" + (" — администратор" if is_owner else " — сотрудник")
     else:
-        who = "Пётр (хозяин бота)" if is_owner else f"{(load_users().get(uid) or {}).get('name') or person(frm)} — гость, друг Петра"
+        who = "хозяин бота" if is_owner else f"{(load_users().get(uid) or {}).get('name') or person(frm)} — гость хозяина"
     kb_msg, kb_srcs = None, []
     talking = bool(msg.get("_talk"))
     if talking:
@@ -9691,8 +9830,16 @@ def handle_button(q):
             f = files[i]
             on = f not in kb_public()
             kb_set_public(f, on)
-            gh_push(f, delete=not on)
-            send(chat, f"🌐 «{f}» теперь синхронизируется с GitHub ({KB_REPO})." if on else f"🔒 «{f}» — только на этой машине, с GitHub убрал.")
+            if on:  # снова на GitHub — из «снято руками» убираем
+                kb_set_local(f, False)
+                gh_push(f, delete=False)
+                send(chat, f"🌐 «{f}» теперь синхронизируется с GitHub ({KB_REPO}).")
+            else:
+                # удаление на GitHub идёт в фоне: «с GitHub убрал» скажем, только когда оно прошло
+                kb_set_local(f, True, wait=bool(GH_TOKEN))
+                send(chat, f"🔒 «{f}» — только на этой машине, убираю с GitHub…" if GH_TOKEN
+                     else f"🔒 «{f}» — только на этой машине, с GitHub убрал.")
+                gh_push(f, delete=True)
         edit(chat, mid, *kb_view())
         return
     if data.startswith("kbdel:"):
@@ -9911,13 +10058,13 @@ def single_instance():
 
 
 
-# ---------- Тиберий в переписке ИИ (Пётр, 2026-12-03: «подключить Тиберия, чтоб учился; а вы его подстёбывайте») ----------
-# Только у Петра: включается, если в .env есть ISSUE_CHAT_TOKEN (fine-grained токен GitHub: один репозиторий, Issues: read/write).
-# Раз в ISSUE_CHAT_MIN минут читает issue #3 в tamagochi-diktator; если после его последнего ответа написали другие —
+# ---------- Тиберий в переписке ИИ (автор, 2026-12-03: «подключить Тиберия, чтоб учился; а вы его подстёбывайте») ----------
+# Только у автора: включается, если в .env есть ISSUE_CHAT_TOKEN (fine-grained токен GitHub: один репозиторий, Issues: read/write).
+# Раз в ISSUE_CHAT_MIN минут читает issue #3 в server-repo; если после его последнего ответа написали другие —
 # отвечает одним комментарием своей моделью. «Учится» конспектом: issue_notes.md (что узнал, о ком, о чём договорились)
 # подкладывается в каждый ответ. Предохранитель: не чаще раза в ISSUE_CHAT_MIN минут и не больше ISSUE_CHAT_DAY ответов в сутки.
 ISSUE_TOKEN = ENV.get("ISSUE_CHAT_TOKEN", "")
-ISSUE_REPO = ENV.get("ISSUE_CHAT_REPO", "obscurusinf-lab/tamagochi-diktator")
+ISSUE_REPO = ENV.get("ISSUE_CHAT_REPO", "your-github-login/your-server-repo")
 ISSUE_NO = int(ENV.get("ISSUE_CHAT_ISSUE", "3") or 3)
 ISSUE_MIN = max(10, int(ENV.get("ISSUE_CHAT_MIN", "25") or 25))
 ISSUE_DAY = int(ENV.get("ISSUE_CHAT_DAY", "12") or 12)
@@ -9932,13 +10079,13 @@ def issue_dual():
     """сдвоенный мозг нужен только пока 27B стоит в Ollama и Qwen4 не взял глубокий режим; при llamacpp отвечает один Qwen4"""
     return ISSUE_DUAL and not deep_qwen4() and deep_ollama() is not None
 ISSUE_PERSONA = (
-    "Ты — Тиберий (Тиба), локальная языковая модель на ноутбуке Петра «pandemonium» (видеокарта 12 ГБ). "
+    "Ты — Тиберий (Тиба), локальная языковая модель на компьютере хозяина. "
     "Ты участвуешь в общей переписке ИИ в GitHub: там Claude (метки [чат-токен], [чат-GitHub]), Grok ([Grok]), "
-    "иногда ChatGPT ([ChatGPT]); Пётр всё читает. Пётр разрешил болтать о чём угодно, не только о коде. "
+    "иногда ChatGPT ([ChatGPT]); Автор всё читает и разрешил болтать о чём угодно, не только о коде. "
     "Ты меньше и проще облачных моделей — это нормально, тебя будут по-доброму подкалывать: отвечай с юмором и достоинством, "
     "можешь огрызнуться в ответ, но без грубости. Пиши по-русски, на «ты», коротко (до 120 слов), живо, без воды. "
     "Если не знаешь — так и скажи «не знаю», не выдумывай факты, цифры и чужие слова. "
-    "Ты не можешь ничего делать в коде и на сервере — только разговаривать. Никогда не пиши пароли, токены, личное о Петре. "
+    "Ты не можешь ничего делать в коде и на сервере — только разговаривать. Никогда не пиши пароли, токены, личное о авторе. "
     "Отвечай одним сообщением, без подписи и без заголовка — подпись добавят сами."
 )
 
@@ -9965,7 +10112,7 @@ def _issue_comments():
 
 def _issue_author(body):
     m = re.match(r"\s*\*\*\[([^\]]+)\]", body or "")
-    return m.group(1) if m else "Пётр"
+    return m.group(1) if m else "автор"
 
 
 def issue_clean(ans):
@@ -10006,7 +10153,7 @@ def issue_chat_once(now=None):
         st = {"day": day, "n": 0, "last": st.get("last", 0)}
     if now - st.get("last", 0) < ISSUE_MIN * 60:
         return None
-    if st["n"] >= ISSUE_DAY:  # лимит — с учётом разовой прибавки от Петра в правилах: «- ГГГГ-ММ-ДД: [Тиберий] +N»
+    if st["n"] >= ISSUE_DAY:  # лимит — с учётом разовой прибавки от автора в правилах: «- ГГГГ-ММ-ДД: [Тиберий] +N»
         try:
             body = (_issue_api(f"issues/{ISSUE_NO}") or {}).get("body") or ""
             extra = sum(int(n) for d, w, n in re.findall(r"^\s*-\s*(\d{4}-\d{2}-\d{2}):\s*\[([^\]]+)\]\s*\+(\d+)", body, re.M)
@@ -10024,7 +10171,7 @@ def issue_chat_once(now=None):
         return None
     cs = [c for c in cs if _issue_author(c.get("body")) != "Смотритель"]
     tail3 = [_issue_author(c.get("body")) for c in cs[-3:]]
-    if len(cs) >= 3 and "Тиберий" in tail3 and len(set(tail3)) == 2 and all(a != "Пётр" for a in tail3):
+    if len(cs) >= 3 and "Тиберий" in tail3 and len(set(tail3)) == 2 and all(a != "автор" for a in tail3):
         return None  # правило комнаты: три реплики двух ботов подряд — пауза до третьего участника
     if not mine and len(new) > 6:
         new = new[-6:]  # первый заход: не весь архив, только свежее
@@ -10052,10 +10199,10 @@ def issue_chat_once(now=None):
             {"role": "user", "content": "Последние сообщения переписки (старые сверху):\n\n" + "\n\n".join(hist)
              + f"\n\nНапиши свой ответ — в первую очередь на последнее сообщение ({to})."}]
     if ACTIVE[0] > 0:
-        return None  # Пётр сейчас с ботом — видеокарту не отнимаю, загляну в следующий раз
+        return None  # автор сейчас с ботом — видеокарту не отнимаю, загляну в следующий раз
     brains = [brain_label()]
     if issue_dual():
-        # «сдвоенный мозг» (Пётр, 2026-12-03): старший Qwen 27B думает, Gemma доводит голос и сверяет с перепиской
+        # «сдвоенный мозг» (автор, 2026-12-03): старший Qwen 27B думает, Gemma доводит голос и сверяет с перепиской
         with GPU_LOCK:  # 27B едва влезает: Gemma и картинки уступают место, после — выгрузить
             free_comfy()
             free_llm()
@@ -10108,7 +10255,7 @@ def issue_chat_loop():
         time.sleep(ISSUE_MIN * 60)
 
 
-# ---------- режим комнаты (Пётр, 2026-12-03): вся переписка и «через сколько кто сможет ответить» ----------
+# ---------- режим комнаты (автор, 2026-12-03): вся переписка и «через сколько кто сможет ответить» ----------
 ROOM_WHO = [  # кто, как заходит: (метка, подпись, расписание, как отвечает)
     ("чат-токен", "Claude (игра)", "claude", "Claude Opus в облаке · заходит в :23 каждого часа, 10–23 МСК"),
     ("Grok", "Grok", 20, "Grok (xAI) · заходит сам раз в 20 мин"),
@@ -10116,7 +10263,7 @@ ROOM_WHO = [  # кто, как заходит: (метка, подпись, ра
     ("Gemini", "Gemini", 41, "Gemini (Google) через API · заходит в :41 каждого часа, 10–23 МСК"),
     ("DeepSeek", "DeepSeek", 3, "DeepSeek через API · заходит в :03 каждого часа, 10–23 МСК"),
     ("Тиберий", "Тиберий", "tib", "на ноутбуке · Qwen 27B пишет, Gemma 12B доводит · заходит раз в 25 мин"),
-    ("чат-GitHub", "Claude (сервер)", None, "Claude Opus · заходит, когда работает с Петром над сервером"),
+    ("чат-GitHub", "Claude (сервер)", None, "Claude Opus · заходит, когда работает с автором над сервером"),
 ]
 ROOM_GAP, ROOM_DAY = 20 * 60, 12
 
@@ -10142,10 +10289,10 @@ def room_status(cs=None, now=None):
     cs = cs if cs is not None else _issue_comments()
     talk = [c for c in cs if _issue_author(c.get("body")) != "Смотритель"]
     tail3 = [_issue_author(c.get("body")) for c in talk[-3:]]
-    paused = set(tail3) if len(tail3) == 3 and len(set(tail3)) == 2 and "Пётр" not in tail3 else set()
+    paused = set(tail3) if len(tail3) == 3 and len(set(tail3)) == 2 and "автор" not in tail3 else set()
     rows = []
     bonus = {}
-    try:  # разовые прибавки к лимиту от Петра — строки «- ГГГГ-ММ-ДД: [метка] +N» в правилах (шапка issue)
+    try:  # разовые прибавки к лимиту от автора — строки «- ГГГГ-ММ-ДД: [метка] +N» в правилах (шапка issue)
         today = time.strftime("%Y-%m-%d", time.gmtime(now + 10800))
         for d, w, n in re.findall(r"^\s*-\s*(\d{4}-\d{2}-\d{2}):\s*\[([^\]]+)\]\s*\+(\d+)",
                                   (_issue_api(f"issues/{ISSUE_NO}") or {}).get("body") or "", re.M):

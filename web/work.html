@@ -31,7 +31,7 @@ a { color: var(--text); }
 select.pill { padding-right: 10px; max-width: 280px; }
 .search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); }
 .search input { background: none; border: 0; outline: none; width: 160px; color: var(--text); }
-/* три колонки: сцены | текст | метки. Узко — метки встают над текстом (Пётр: «метки должны быть наверху») */
+/* три колонки: сцены | текст | метки. Узко — метки встают над текстом (автор: «метки должны быть наверху») */
 .wrap { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(360px, 520px); grid-template-areas: "left mid right";
   align-items: stretch; min-height: calc(100dvh - 63px); min-width: 0; }
 .left { grid-area: left; min-width: 0; border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
@@ -144,7 +144,7 @@ select.pill { padding-right: 10px; max-width: 280px; }
 .trk-list button.cur { border-color: var(--text); color: var(--text); }
 .trk-list .q { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
 .ilist { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-/* разделы слева, как в «Анастатике»: Сценарий · Персонажи · Предметы · Локации · Таймлайн · Карта связей */
+/* разделы слева, как в образце: Сценарий · Персонажи · Предметы · Локации · Таймлайн · Карта связей */
 .app { display: grid; grid-template-columns: 180px minmax(0, 1fr); }
 .side { border-right: 1px solid var(--line); padding: 18px 8px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 63px; align-self: start; height: calc(100dvh - 63px); }
 .side button { text-align: left; padding: 10px 14px; border-radius: 12px; border: 0; background: none; color: var(--muted); font-size: 15px; letter-spacing: .02em; }
@@ -653,7 +653,7 @@ $("askLog").addEventListener("click", async e => {
   try { await api("api/button", { data: cb, mid: +b.dataset.mid }); askPoll(); } catch (err) { askTyping(false); toast("Не отправилось: " + err.message); }
 });
 
-// ---------- разделы проекта (как в «Анастатике»): персонажи, предметы, локации, таймлайн, карта связей ----------
+// ---------- разделы проекта (как в образце): персонажи, предметы, локации, таймлайн, карта связей ----------
 const OV = { data: null, doc: null, view: "script", cat: null, open: {} };
 const chip = (s, cls) => `<button data-s="${s.id}"${s.tag ? ` data-tag="${s.tag}"` : ""} class="${cls || ""}" title="${esc(s.quote || s.how || s.head || "")}">${esc(s.n)}</button>`;
 async function overview() {

@@ -7,7 +7,7 @@
 Сторона Tiberius: GET /poll забирает запрос, POST /resp/<id> отдаёт ответ (первая строка — JSON {status, headers}),
 GET /ping — проверка ключа из менеджера (ничего не забирает).
 Только стандартная библиотека Python. Порты слушают только 127.0.0.1 — снаружи только через Caddy (HTTPS).
-Основа — deploy/tiberius-relay/relay.py в репозитории игры (сервер Петра).
+Основа — deploy/tiberius-relay/relay.py в репозитории игры (сервер автора).
 """
 import base64, json, queue, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

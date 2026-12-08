@@ -479,6 +479,23 @@ def uid_of(chat):
     return int(str(chat).split(":", 1)[1])
 
 
+def answer_perf(uid, text):
+    """строка «Qwen4 · 72 ток/с» под ответом бота в веб-чате — только хозяину, только у итогового ответа модели.
+    Скорость записана stats.record() в этом же потоке (один чат — один поток) прямо перед итоговым сообщением;
+    промежуточные куски потока кончаются на «▍» — под ними не показываю и запись не забираю. В Telegram не попадает:
+    туда сообщения идут мимо app.py. → {"model", "engine", "gen_tps"} или None"""
+    st = getattr(B, "STATS", None)
+    text = text or ""
+    if not st or not hasattr(st, "take_pending") or text.rstrip().endswith("▍") or not text.strip():
+        return None
+    if not B.is_admin(uid):
+        return None
+    r = st.take_pending()
+    if not r or not r.get("gen_tps"):
+        return None
+    return {"model": st.brain_label(r.get("model"), r.get("engine")), "engine": r.get("engine"), "gen_tps": r.get("gen_tps")}
+
+
 def tg(method, params):
     """Перехват вызовов Telegram для чатов app:<uid>"""
     chat = params.get("chat_id")
@@ -489,10 +506,18 @@ def tg(method, params):
     if method == "sendMessage":
         if kb and "keyboard" in kb:
             push(uid, {"type": "menu", "rows": [[b["text"] for b in row] for row in kb["keyboard"]]})
-        mid = push(uid, {"type": "msg", "text": params.get("text", ""), "kb": kb_rows(kb)})
+        ev = {"type": "msg", "text": params.get("text", ""), "kb": kb_rows(kb)}
+        perf = answer_perf(uid, params.get("text", ""))
+        if perf:
+            ev["perf"] = perf
+        mid = push(uid, ev)
         return {"ok": True, "result": {"message_id": mid}}
     if method == "editMessageText":
-        push(uid, {"type": "edit", "mid": params.get("message_id"), "text": params.get("text", ""), "kb": kb_rows(kb)})
+        ev = {"type": "edit", "mid": params.get("message_id"), "text": params.get("text", ""), "kb": kb_rows(kb)}
+        perf = answer_perf(uid, params.get("text", ""))
+        if perf:
+            ev["perf"] = perf
+        push(uid, ev)
         return {"ok": True, "result": True}
     if method == "sendChatAction":
         push(uid, {"type": "typing", "what": params.get("action")})
@@ -605,7 +630,7 @@ def api(method, path, q, headers, body):
                      "work": bool((B.is_admin(uid) or _p.get("kb")) and B.module_on("scenes")),  # окно разбора сценария (work.html)
                      "talk": getattr(B, "TALK_UI", False),
                      "room": bool(B.is_admin(uid) and getattr(B, "ISSUE_TOKEN", "")),
-                     "stats": bool(B.is_admin(uid) and hasattr(B, "stats_data")),  # экран «Приборы» — только хозяину  # комната ИИ (issue #3) — только у Петра  # шар разговора спрятан: на 12 ГБ живого разговора не выходит (1.4.57)
+                     "stats": bool(B.is_admin(uid) and hasattr(B, "stats_data")),  # экран «Приборы» — только хозяину  # комната ИИ (issue #3) — только у автора  # шар разговора спрятан: на 12 ГБ живого разговора не выходит (1.4.57)
                      "menu": [[b["text"] for b in row] for row in kb["keyboard"]],
                      "lang": B.lang_of(chat) if hasattr(B, "lang_of") else "ru"}  # язык человека (/lang): страница сама перейдёт на него
     if path in ("api/scene", "api/scene/tag"):  # панель сцены: одна на все кнопки «Сцена N», листание, проверка меток
@@ -633,7 +658,7 @@ def api(method, path, q, headers, body):
             return work_api(path[9:], q, body or {})
         finally:
             B.CUR.kbs, B.CUR.owner_ok = [], False
-    if path == "api/fleet":  # схема клиентов — только администратору (у Петра; отчёты лежат на сервере)
+    if path == "api/fleet":  # схема клиентов — только администратору (у автора; отчёты лежат на сервере)
         if not B.is_admin(uid):
             return 403, {"error": "Только для администратора."}
         try:
@@ -879,10 +904,10 @@ def respond(method, raw_path, headers, body_bytes):
                 data = data.replace(b"__UI_VER__", ui_ver().encode())
                 if page_lang(q, headers) == "en":
                     data = data.replace(b"<head>", b'<head>\n<script src="i18n.js?v=' + ui_ver().encode() + b'"></script>', 1)
-                if B.STUDIO:  # у заказчика — его имя помощника и без Петра/Telegram
+                if B.STUDIO:  # у заказчика — его имя помощника и без автора/Telegram
                     nm = B.NAME.replace("&", "&amp;").replace("<", "&lt;").encode()
                     data = (data.replace("Тиберий".encode(), nm)
-                            .replace("которые выдал Пётр".encode(), "которые выдал администратор".encode())
+                            .replace("которые выдал автор".encode(), "которые выдал администратор".encode())
                             .replace(b'data-studio="0"', b'data-studio="1"'))
         except FileNotFoundError:
             return 404, {"Content-Type": "text/plain; charset=utf-8"}, "нет файла".encode()
