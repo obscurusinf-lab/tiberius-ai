@@ -209,6 +209,24 @@ src = open(os.path.join(T, "bot.py"), encoding="utf-8").read()
 loop = src[src.index("brain_wait = "):src.index('log("bot.py обновлён — перезапуск")')]
 check("цикл: при обновлении ждёт загрузку мозга (до 5 минут)", "llama_loading()" in loop and "< 300" in loop and "not brain_wait" in loop)
 
+# 7б. без цензуры грузится через mmap (с --load-mode none файл падает), обычная — как была
+import llm_switch as LSW  # noqa: E402
+cu, pu = B.llama_server_cfg("uncensored")
+cn, pn = B.llama_server_cfg("normal")
+cmd_u = LSW.server_cmd(cu, "llama-server")
+cmd_n = LSW.server_cmd(cn, "llama-server")
+check("без цензуры: --load-mode mmap", pu == "uncensored" and cmd_u[cmd_u.index("--load-mode") + 1] == "mmap", cmd_u)
+check("обычная: --load-mode none, как раньше", pn == "normal" and cmd_n[cmd_n.index("--load-mode") + 1] == "none", cmd_n)
+def _strip(c):
+    c = list(c)
+    c[c.index("-m") + 1] = "M"
+    c[c.index("--load-mode") + 1] = "L"
+    return c
+check("остальное в команде одинаково", _strip(cmd_u) == _strip(cmd_n), (cmd_u, cmd_n))
+B.ENV["LLAMA_UNC_LOAD_MODE"] = "none"
+check("LLAMA_UNC_LOAD_MODE в .env переопределяет", B.llama_server_cfg("uncensored")[0]["load_mode"] == "none")
+del B.ENV["LLAMA_UNC_LOAD_MODE"]
+
 # 8. настоящие pgrep и nvidia-smi
 fake = os.path.join(T, "bin")
 os.makedirs(fake)

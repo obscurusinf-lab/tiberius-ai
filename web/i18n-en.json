@@ -211,7 +211,6 @@
 "🎨 «Нарисовать» — опиши картинку словами, можно по-русски. Под готовой картинкой — кнопки: ещё вариант, другой формат.\n   Слово «пиксель» — пиксель-арт, «текстура» — бесшовная текстура. Надпись пиши в кавычках: «С Новым годом».": "🎨 \"Draw\" — describe the picture in words. Under the finished picture there are buttons: another version, a different format.\n   The word \"pixel\" — pixel art, \"texture\" — a seamless texture. Put lettering in quotes: «Happy New Year».",
 "🖼 Пришли фото с подписью, что с ним сделать: «в стиле аниме» — перерисую целиком, «убери человека слева» / «сделай куртку красной» — поправлю точечно.": "🖼 Send a photo with a caption saying what to do: \"anime style\" — I'll redraw it entirely; \"remove the person on the left\" / \"make the jacket red\" — I'll edit just that.",
 "🔀 Под картинкой можно перерисовать другой моделью: Qwen Image (основная: лучшее качество и надписи), FLUX.2 klein (быстрая, ~3 с, можно в игру) или Z-Image.": "🔀 Under a picture you can redraw it with another model: Qwen Image (the main one: best quality and lettering), FLUX.2 klein (fast, ~3 s, fine for games) or Z-Image.",
-"🧠 Под ответом кнопка «Подумать глубже» — тот же вопрос большой модели: медленнее (~20–60 с), но точнее и реже выдумывает.": "🧠 Under each answer there's a \"Think deeper\" button — the same question to a bigger model: slower (~20–60 s), but more accurate and less likely to make things up.",
 "⚙️ «Настройки» — модель, раздумья, поиск.\n👥 «Доступ» — кого пускать и что им можно.": "⚙️ \"Settings\" — model, reasoning, search.\n👥 \"Access\" — who gets in and what they can do.",
 "🛠 «Мастерская» — игра, сайт или программа по описанию простыми словами. Я пишу код, сам проверяю в браузере и чиню; дальше «Поправить» — одно замечание, один дубль. /msbench — тест: сколько из 20 детских игр модель делает рабочими.": "🛠 \"Workshop\" — a game, website or app from a plain-words description. I write the code, test it in a browser myself and fix it; then \"Fix\" — one note, one take. /msbench — a test: how many of 20 kids' games the model gets working.",
 "📚 «База» — твоя база знаний: «запомни: …» добавляет факт, присланный файл .txt/.md/.pdf — документ. Отвечая, я сначала смотрю туда и называю источник.": "📚 \"Knowledge\" — your knowledge base: \"remember: …\" adds a fact, a .txt/.md/.pdf file you send becomes a document. When answering, I look there first and name the source.",
@@ -545,7 +544,6 @@
 "📨 Отправил в комнату ИИ. Ответы — в течение часа: Grok раз в 20 мин, Тиберий раз в 25, Claude раз в час.": "📨 Sent to the AI room. Replies come within an hour: Grok every 20 min, Tiberius every 25, Claude every hour.",
 "Комната ИИ не ответила: {0}": "The AI room didn't respond: {0}",
 "Сначала нажми «🎨 Нарисовать».": "Tap \"🎨 Draw\" first.",
-"🧠 Подумать глубже": "🧠 Think deeper",
 "Разговор": "Conversation",
 "Сервер обновлений не задан. Новую версию можно скачать со страницы проекта.": "No update server is set. You can download the new version from the project page.",
 "\n\nВключить?": "\n\nTurn it on?",
@@ -1133,7 +1131,6 @@
 "скорость, последние ответы": "speed, recent answers",
 "работает на своём железе": "runs on its own hardware",
 "🧠 Разбираю ошибки ({0}, ~1 мин)…": "🧠 Analyzing errors ({0}, ~1 min)…",
-"🧠 Думаю глубже ({0}): загружаю модель…": "🧠 Thinking deeper ({0}): loading the model…",
 "Для глубокого режима нет подходящей модели.": "No suitable model for deep mode.",
 "Qwen4 не запустился (см. llm/llama-server.log)": "Qwen4 did not start (see llm/llama-server.log)",
 " (Qwen4 не ответил)": " (Qwen4 did not answer)",
@@ -1201,5 +1198,13 @@
 "Код выхода": "Exit code",
 "В журнале": "In the log",
 "Видеокарта занята ответом или картинкой — запущу рисовалку, как только они закончатся.": "The GPU is busy with an answer or a picture — I'll start the image engine as soon as they finish.",
-"Видеокарта так и не освободилась — нажми ещё раз через пару минут.": "The GPU never freed up — press again in a couple of minutes."
+"Видеокарта так и не освободилась — нажми ещё раз через пару минут.": "The GPU never freed up — press again in a couple of minutes.",
+"Запасные модели (Ollama)": "Fallback models (Ollama)",
+"отвечает запасная из Ollama — ": "the Ollama fallback is answering — ",
+", обычная — llama.cpp": ", regular — llama.cpp",
+", без цензуры — llama.cpp": ", uncensored — llama.cpp",
+" — запасная": " — fallback",
+"🤔 Обдумываю ответ ({0}): загружаю модель…": "🤔 Thinking it over ({0}): loading the model…",
+"🤔 Обдумать ответ": "🤔 Think it over",
+"🤔 Под ответом бывает кнопка «Обдумать ответ» — тот же вопрос, но модель сначала порассуждает: медленнее (~20–60 с), зато точнее и реже выдумывает. Если ответ и так был с размышлением, кнопки нет.": "🤔 Some answers have a “Think it over” button: the same question, but the model reasons first — slower (~20–60 s), more accurate and less likely to make things up. If the answer already involved reasoning, the button isn't shown."
 }

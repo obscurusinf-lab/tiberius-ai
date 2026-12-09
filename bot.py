@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук автора (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.88"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.90"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений автора; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -795,10 +795,27 @@ def installed():
     return _tags["names"]
 
 
+def _embed_name(n):
+    """модель поиска по базе, не для разговора. bge-m3 и другие эмбеддинги в список «кто отвечает» не входят;
+    сам поиск по базе по-прежнему зовёт EMBED_MODEL"""
+    low = (n or "").lower()
+    if any(k in low for k in ("embed", "bge", "nomic", "minilm")):
+        return True
+    emb = (EMBED_MODEL or "").lower().split(":")[0]
+    return bool(emb) and (low == emb or low.startswith(emb + ":"))
+
+
+def chosen_chat_model():
+    """ручной выбор модели для разговора (при llama.cpp это запасная). Эмбеддинг — как будто выбора нет"""
+    m = STATE.get("model")
+    return m if m and not _embed_name(m) else None
+
+
 def cur_model():
-    """Выбранная через /model, иначе первая установленная из списка OLLAMA_MODEL"""
-    if STATE.get("model"):
-        return STATE["model"]
+    """Выбранная через /model, иначе первая установленная из списка OLLAMA_MODEL.
+    Эмбеддинг (bge-m3) для разговора не берём — это поиск по базе"""
+    if chosen_chat_model():
+        return chosen_chat_model()
     names = installed()
     for m in MODELS:
         if m in names or m + ":latest" in names:
@@ -807,7 +824,7 @@ def cur_model():
                 STATE["auto"] = m
             return m
     # ни одной из списка нет (у заказчика поставили другую) — любая установленная разговорная
-    chat = [n for n in names if not any(k in n.lower() for k in ("embed", "bge", "nomic", "minilm"))]
+    chat = [n for n in names if not _embed_name(n)]
     if chat:
         if STATE.get("auto") != chat[0]:
             log("модель (из установленных):", chat[0])
@@ -1148,6 +1165,18 @@ def deep_qwen4():
         return False
 
 
+DEEP_BTN = "🤔 Обдумать ответ"
+
+
+def deep_button(thought, fell_back=False):
+    """кнопка «Обдумать ответ» под ответом. На Qwen4 она — тот же Qwen4 с размышлением и длинным ответом: нужна, только если
+    ответ был без размышления (документы, голос, «Раздумья» выключены) или Qwen4 не ответил и ответила запасная модель.
+    Без Qwen4 — как раньше: большая модель из Ollama (DEEP_MODEL), если она есть и это не она отвечала"""
+    if deep_qwen4():
+        return (not thought) or fell_back
+    return deep_ollama() is not None and cur_model() != DEEP_MODEL
+
+
 def deep_ollama():
     """Ollama-модель для глубокого режима (27B), если она задана и установлена; иначе None"""
     return DEEP_MODEL if DEEP_MODEL and DEEP_MODEL in installed() else None
@@ -1289,6 +1318,9 @@ def llama_server_cfg(mode=None):
     picked = _llama_mode(mode)
     if picked == "uncensored":
         cfg["model"] = uncensored_path()
+        # этот файл с --load-mode none падает на 2-й секунде (CUDA out of memory даже на пустой видеокарте, замер 09.12);
+        # с mmap грузится за 5–13 с, 55–65 ток/с. Обычной модели mmap не ставим: с ним она медленнее (52 против 107 ток/с)
+        cfg["load_mode"] = (ENV.get("LLAMA_UNC_LOAD_MODE") or "mmap").strip().lower()
     return cfg, picked
 
 
@@ -2833,7 +2865,11 @@ _HANDS_NO = re.compile(r"(?i)^(нет|no|отмена|не надо|не дел�
 HANDS_ASK = re.compile(
     r"(?i)(программ\w*|скрипт\w*|исходник\w*|напиши код|пиши код|создай файл|создать файл|запиши файл|сделай файл|"
     r"напиши файл|удали файл|удалить файл|сотри файл|удали папк|запусти программ|запусти скрипт|запусти файл|"
-    r"запусти код|на компьютере|в песочниц|tiberius-sandbox|сохрани в файл|положи в файл|запиши в файл)")
+    r"запусти код|на компьютере|в песочниц|tiberius-sandbox|сохрани в файл|положи в файл|запиши в файл|"
+    # узнать или проверить что-то о самом ноутбуке: сеть, Wi-Fi, диски, процессы, видеокарта (09.12: «проверь стойкость вай-фая»)
+    r"(провер\w*|узнай|посмотри|покажи|выясни|определи|какой у меня|какая у меня|какие у меня)[^.?!\n]{0,40}?"
+    r"(вай.?фа\w*|wi.?fi|сет[ьиеюя]\b|роутер\w*|ip.?адрес\w*|\bip\b|ноут\w*|компьютер\w*|компе?\b|диск\w*|процесс\w*|"
+    r"видеокарт\w*|оперативк\w*|батаре\w*|драйвер\w*|винд\w*|windows))")
 HANDS_HINT = (
     "У тебя есть инструмент hands — руки на компьютере хозяина. Ты можешь создавать файлы и программы и проверять, "
     "что они запускаются. Не говори, что ты просто языковая модель и не можешь ничего сделать на компьютере: вызови hands.\n"
@@ -2843,6 +2879,10 @@ HANDS_HINT = (
     "Пока инструмент не ответил, что сделано, не пиши, что файл уже создан или удалён.\n"
     "Программу делай так: action=write, path=имя.py, content=весь код файла; затем action=run, command=\"python имя.py\". "
     "Если запуск упал — поправь файл и запусти снова. "
+    "Узнать что-то о самом компьютере — тоже run, сразу и без «да» (эти команды только показывают): "
+    "netsh wlan show interfaces (к какой сети подключён, шифрование), netsh wlan show profile name=\"ИмяСети\" key=clear "
+    "(сохранённый пароль сети — его видит только хозяин), ipconfig /all, systeminfo, tasklist, nvidia-smi. "
+    "Сначала запусти и ответь по результату, а не объясняй, как сделать вручную.\n"
     "Действия: write (записать файл), read (прочитать), list (что в папке), mkdir (создать папку), run (запустить), delete (удалить).")
 HANDS_TOOL = [{"type": "function", "function": {
     "name": "hands",
@@ -3062,11 +3102,32 @@ def _hands_pathish(arg):
     return bool(re.match(r"(?i)^[a-z]:[\\/]", arg) or arg.startswith(("/", "\\")) or arg.startswith("~") or ".." in arg.replace("\\", "/").split("/"))
 
 
+HANDS_READONLY = (("netsh", "wlan", "show"), ("netsh", "interface", "show"), ("netsh", "interface", "ip", "show"), ("ipconfig",),
+                  ("systeminfo",), ("tasklist",), ("hostname",), ("whoami",), ("getmac",), ("nvidia-smi",))
+
+
+def hands_readonly(argv):
+    """команда только показывает состояние ноутбука (сеть, Wi-Fi, процессы) — без «да». Флаги, которые что-то меняют, не пускаем"""
+    if not argv:
+        return False
+    a = [re.split(r"[\\/]", argv[0])[-1].lower().removesuffix(".exe")] + [x.lower() for x in argv[1:]]
+    if not any(a[:len(p)] == list(p) for p in HANDS_READONLY):
+        return False
+    if a[0] == "ipconfig":
+        return all(x in ("/all", "/displaydns") for x in a[1:])
+    if a[0] == "nvidia-smi":
+        return all(x.startswith(("--query", "--format", "-q", "--id", "-i")) or not x.startswith("-") for x in a[1:]) and \
+            not any(x in ("-r", "--gpu-reset", "-pl", "-pm", "-lgc", "-rgc", "-ac", "-rac", "-c", "-e") for x in a[1:])
+    return not any(re.search(r"[|&<>;`]", x) for x in a)
+
+
 def hands_run_risk(command):
     argv = hands_argv(command)
+    if hands_readonly(argv):
+        return ""
     reasons = []
-    if not (hands_py(argv[0]) or _hands_under(hands_show(argv[0]), hands_root())):
-        reasons.append("программа не из песочницы")
+    if not (hands_py(argv[0]) or (_hands_under(hands_show(argv[0]), hands_root()) and os.path.isfile(hands_show(argv[0])))):
+        reasons.append("программа не из песочницы")  # «netsh …» без пути — системная программа, а не файл в песочнице
     if any(a in ("-c", "-m") for a in argv):
         reasons.append("код прямо в команде")
     for a in argv[1:]:
@@ -5474,16 +5535,30 @@ def _cut(sent, at):
     return ("…" if a else "") + sent[a:a + 190].strip() + "…"
 
 
+def num_whole(num, text):
+    """число стоит в тексте целиком, а не кусок другого: «192.168» не в «192.168.153.1», «2026» не в «12026»"""
+    n = re.sub(r"[\s\u00a0\u202f]", "", num).strip(".,")
+    t = re.sub(r"[\s\u00a0\u202f]", "", text)
+    return bool(re.search(r"(?<![\d.,:/-])" + re.escape(n) + r"(?!\d|[.,:/-]\d)", t))
+
+
+# кнопка «Открыть в разборе сценария»: вопрос про сценарий. Голое «проверь» — нет (09.12: «проверь стойкость вай-фая»)
+SCENE_BTN_RX = re.compile(r"(?i)расхожд|разметк|поэпизодник|реквизит|массовк|в каких сцен|"
+                          r"(провер\w*|сверк\w*|свер\w*)[^.?!\n]{0,30}(сценари|сцен|разметк|поэпизодник|реквизит|массовк|сери[яиюей])")
+
+
 def kb_cite(answer, srcs, limit=2):
     """[(src, цитата, страница)] — места в документах, на которые опирается ответ: сначала по числам ответа
     (сумма, процент, дата есть в документе — показываем строку, где она стоит), иначе — предложение с наибольшим совпадением слов"""
     out, used = [], set()
     answer = re.sub(r"\[[^\]\n]{3,200}\]", " ", answer)  # «[папка/файл.pdf]» — не часть ответа: в имени файла свои цифры
-    nums = [n for n in re.findall(r"\d[\d \u00a0\u202f]*(?:[.,]\d+)?", answer) if len(re.sub(r"\D", "", n)) >= 3]
+    nums = [n for n in re.findall(r"\d+(?:[.:/-]\d+){2,}|\d[\d \u00a0\u202f]*(?:[.,]\d+)?", answer) if len(re.sub(r"\D", "", n)) >= 3]
     sents = {s_: doc_sentences(s_) for s_ in srcs}
     for n in nums:
         for src in srcs:
             hit = doc_find(src, n)
+            if hit and not num_whole(n, hit):
+                hit = None  # «192.168» нашлось внутри «192.168.153.1» — это другое число
             if hit and hit not in used:
                 used.add(hit)
                 out.append((src, hit, pdf_page(src, hit.strip("…"))))
@@ -6646,7 +6721,8 @@ def help_text(uid):
         a.append("🖼 Пришли фото с подписью, что с ним сделать: «в стиле аниме» — перерисую целиком, «убери человека слева» / «сделай куртку красной» — поправлю точечно.")
         a.append("🔀 Под картинкой можно перерисовать другой моделью: Qwen Image (основная: лучшее качество и надписи), FLUX.2 klein (быстрая, ~3 с, можно в игру) или Z-Image.")
     if p.get("chat"):
-        a.append("🧠 Под ответом кнопка «Подумать глубже» — тот же вопрос большой модели: медленнее (~20–60 с), но точнее и реже выдумывает.")
+        a.append("🤔 Под ответом бывает кнопка «Обдумать ответ» — тот же вопрос, но модель сначала порассуждает: медленнее (~20–60 с), "
+                 "зато точнее и реже выдумывает. Если ответ и так был с размышлением, кнопки нет.")
     a.append("🧹 «Новый разговор» — начнём с чистого листа; прошлый сохранится. 🗂 «Чаты» — вернуться к любому, с историей и контекстом. Разговоры общие для Telegram и приложений.")
     if is_admin(uid):
         a.append("⚙️ «Настройки» — модель, раздумья, поиск.\n👥 «Доступ» — кого пускать и что им можно.")
@@ -6664,11 +6740,19 @@ def help_text(uid):
 
 
 def brain_line(short=False):
-    """для настроек: кто отвечает сейчас. Qwen4 в llama-server — «Qwen4 35B, запасная Gemma 4 12B» (на неё бот откатывается сам,
-    если сервер не отвечает); Ollama — выбранная модель, «(авто)» если выбор не ручной"""
-    if brain_label() == QWEN4_LABEL:
-        return f"{QWEN4_LABEL}" + (f" (запасная — {model_label(cur_model())})" if not short else "")
-    return cur_model() + ("" if short or STATE["model"] else " (авто)")
+    """для настроек: кто отвечает сейчас, с движком.
+    Qwen4 жив — «Qwen4 35B, обычная — llama.cpp» или «Qwen4 35B, без цензуры — llama.cpp»
+    (вариант только если вторая модель есть). Сервер лёг — «отвечает запасная из Ollama — Gemma 4 12B».
+    Движок Ollama — «Gemma 4 12B — Ollama». «(авто)» на полной строке, если модель не выбирали руками"""
+    if LLM_ENGINE == "llamacpp" and llama_ok():
+        if uncensored_on():
+            return QWEN4_LABEL + (", без цензуры — llama.cpp" if brain_shown() == "uncensored" else ", обычная — llama.cpp")
+        return QWEN4_LABEL + " — llama.cpp"
+    name = model_label(cur_model())
+    auto = "" if short or chosen_chat_model() else " (авто)"
+    if LLM_ENGINE == "llamacpp":
+        return "отвечает запасная из Ollama — " + name + auto
+    return name + " — Ollama" + auto
 
 
 def settings_view():
@@ -6701,11 +6785,29 @@ def settings_view():
 
 
 def models_view():
-    names = installed() or []
-    rows = [[(("● " if STATE["model"] == n else "") + n, "model:" + n)] for n in names]
-    rows.append([("🔄 Авто (лучшая из списка)" + (" ●" if not STATE["model"] else ""), "model:auto")])
+    """кто отвечает — первая строка текста, не кнопка: обычную и без цензуры переключает своя кнопка в настройках.
+    При llama.cpp ниже запасные Ollama: точка у них не ставится, выбранная подписана «запасная».
+    bge-m3 и прочие эмбеддинги не показываем — это поиск по базе, не разговор"""
+    names = [n for n in (installed() or []) if not _embed_name(n)]
+    fallback = LLM_ENGINE == "llamacpp"
+    text = "Какая модель отвечает:" + "\n" + "● " + brain_line(True)
+    if fallback:
+        text += "\n\n" + "Запасные модели (Ollama)"
+    picked = chosen_chat_model()
+    rows = []
+    for n in names:
+        if fallback:
+            label = n + " — запасная" if picked == n else n
+        else:
+            label = ("● " if picked == n else "") + n
+        rows.append([(label, "model:" + n)])
+    if fallback:
+        auto = "🔄 Авто (лучшая из списка)" + ("" if picked else " — запасная")
+    else:
+        auto = "🔄 Авто (лучшая из списка)" + (" ●" if not picked else "")
+    rows.append([(auto, "model:auto")])
     rows.append([("← Назад", "set:back")])
-    return "Какая модель отвечает:", ikb(rows)
+    return text, ikb(rows)
 
 
 INVITE_DAYS = 7
@@ -10717,7 +10819,9 @@ def handle(msg):
         talk = bool(msg.get("_talk"))  # в разговоре не размышляем и не пишем простыней — ждать голосом долго
         # нашлись документы — тоже без размышления: проверка на документах (test_docs) — Gemma сразу 100% за ~3 с,
         # с размышлением 93% за ~12 с; ответ из документа — это найти и пересказать, а не рассуждать
-        answer = chat_answer(msgs, STATE["think"] and not talk and not kb_msg, search,
+        thought = bool(STATE["think"] and not talk and not kb_msg)  # ответ с размышлением: «Обдумать ответ» его не улучшит
+        fb0 = LLAMA["fb"]
+        answer = chat_answer(msgs, thought, search,
                              num_predict=None if use_hands else ((900 if exact else 400) if talk else None),
                              model=chat_model,  # голос: Qwen4 (llama-server) или, если он лёг, TALK_MODEL; точные данные — основная
                              num_ctx=TALK_CTX if talk and not exact else MAIN_CTX,
@@ -10743,9 +10847,9 @@ def handle(msg):
                  "priv": bool(getattr(CUR, "kb_priv", False))}
     c["history"].append({"role": "assistant", "content": answer})
     conv_add(chat, "assistant", answer)
-    deep_ok = deep_qwen4() or (deep_ollama() is not None and cur_model() != DEEP_MODEL)
-    rows = [[("🧠 Подумать глубже", "deep")]] if deep_ok else []
+    rows = [[(DEEP_BTN, "deep")]] if deep_button(thought, LLAMA["fb"] != fb0) else []
     shown = answer
+    cited = False
     if kb_srcs and not msg.get("_talk") and answer.strip() not in ("", "…"):
         try:  # откуда взят ответ: строка из документа и страница, кнопка — открыть сам документ
             cites = kb_cite(answer, kb_srcs)
@@ -10753,6 +10857,7 @@ def handle(msg):
                 block, crow = cite_block(cites)
                 shown = re.sub(r"\n*\s*\[[^\]\n]{3,200}\]\s*$", "", answer).rstrip() + "\n\n" + block
                 rows = crow + rows
+                cited = True
         except Exception as e:
             log("цитаты: ошибка", e)
     if not msg.get("_talk") and module_on("scenes") and scenes_count():
@@ -10770,7 +10875,7 @@ def handle(msg):
         k = export_key(f)
         rows = rows + [[("📊 Excel", f"exp:xlsx:{k}"), ("📄 PDF", f"exp:pdf:{k}"), ("CSV", f"exp:csv:{k}")]]
     if is_app(chat) and module_on("scenes") and (is_owner or p.get("kb")) and bd_docs() and \
-            not text.startswith("[Открыт разбор сценария") and (sel or re.search(r"(?i)провер|расхожд|разметк|поэпизодник|сверк|реквизит|массовк|в каких сцен", text)):
+            not text.startswith("[Открыт разбор сценария") and (sel or re.search(SCENE_BTN_RX, text)):
         w_ = (sel or {}).get("tag") or (sel or {}).get("character") or ""
         rows = rows + [[("🎬 Открыть в разборе сценария", "work:" + re.sub(r"[^\w -]", "", w_)[:30])]]  # приложение откроет work.html
     fkb = ikb(rows) if rows else None
@@ -10779,7 +10884,9 @@ def handle(msg):
         err = export_send(chat, want, {k: v for k, v in sel.items() if k != "at" and v})
         if err:
             send(chat, err)
-    if kb_msg and (exact or not msg.get("_talk")) and answer.strip() not in ("", "…") and ENV.get("SECOND_OPINION", "1") != "0":
+    # сверка цифр — только когда ответ опирается на документы (нашлась цитата) или спросили точные данные.
+    # Иначе найденный по случаю кусок (руководство камеры к вопросу про домашний Wi-Fi) даёт ложное «⚠️ этих цифр нет в документах»
+    if kb_msg and (cited or exact or wants_exact(text)) and (exact or not msg.get("_talk")) and answer.strip() not in ("", "…") and ENV.get("SECOND_OPINION", "1") != "0":
         threading.Thread(target=second_opinion, args=(chat, stream.mid, text, kb_msg, answer, fkb, exact, shown), daemon=True,
                          name="second-opinion").start()
     if speaker:  # остаток ответа — в голос, шар вернётся слушать после последнего куска
@@ -11021,7 +11128,7 @@ def handle_button(q):
             dmsgs[0]["content"] = swap_identity(dmsgs[0]["content"], D["ident"], new_id)
             if new_id[1] != "Ollama":
                 dmsgs[0]["content"] += ident_note(new_id[0], en_)
-        stream._put(f"🧠 Думаю глубже ({name}): загружаю модель…")
+        stream._put(f"🤔 Обдумываю ответ ({name}): загружаю модель…")
         t0 = time.time()
         try:
             with GPU_LOCK:  # ответ одним куском, чтобы никто не вклинился
@@ -11128,6 +11235,9 @@ def handle_button(q):
         return
     if data.startswith("model:"):
         n = data[6:]
+        if n != "auto" and _embed_name(n):  # bge-m3 — поиск по базе, в разговор её не ставим
+            edit(chat, mid, *models_view())
+            return
         STATE["model"] = None if n == "auto" else n
         edit(chat, mid, *settings_view())
         return

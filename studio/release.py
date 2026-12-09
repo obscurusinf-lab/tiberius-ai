@@ -18,7 +18,9 @@ sys.path.insert(0, HERE)
 import ed25519_min as E  # noqa: E402
 
 # что обновляется у заказчика — ровно то, что ставит install.py (install_code), кроме личной базы
-FILES = ["bot.py", "app.py", "tts_server.py", "tiberius_app.pyw", "supervisor.pyw", "rollback.py", "rollback.bat", "РЕМОНТ.md", "CHANGES.md"]
+FILES = ["bot.py", "app.py", "tts_server.py", "tiberius_app.pyw", "supervisor.pyw", "rollback.py", "rollback.bat", "РЕМОНТ.md", "CHANGES.md",
+         # модули, которые бот подключает сам: без них выпуск обновлял bot.py, а stats.py оставался старым (09.12: пустые «Приборы» в программе)
+         "stats.py", "llm_switch.py", "stt_switch.py", "tunnel.py"]
 DIRS = ["web"]
 # менеджер (studio/) обновляется тем же выпуском: у заказчика он лежит в папке программы, отдельно от проекта
 MANAGER = ["install.py", "install_gui.py", "manager.py", "gui.html", "catalog.json", "ed25519_min.py", "README.md", "install.bat", "install.sh"]

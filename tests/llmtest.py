@@ -559,6 +559,11 @@ check("Qwen4 не ответил → отвечает Gemma, подпись че
 LL["mode"] = "ok"
 # кнопка под ответом: на Qwen4 есть и без 27B
 check("кнопка «Подумать глубже» показывается при Qwen4 даже без 27B", B.deep_qwen4() and B.deep_ollama() is None)
+# 09.12: на Qwen4 «Обдумать ответ» — тот же Qwen4 с размышлением. Ответ уже был с размышлением — кнопка лишняя
+check("«Обдумать ответ»: ответ с размышлением на Qwen4 — кнопки нет", B.deep_button(True, False) is False)
+check("«Обдумать ответ»: ответ без размышления (документы, голос) — кнопка есть", B.deep_button(False, False) is True)
+check("«Обдумать ответ»: Qwen4 не ответил, ответила Gemma — кнопка есть", B.deep_button(True, True) is True)
+check("кнопка называется «🤔 Обдумать ответ»", B.DEEP_BTN == "🤔 Обдумать ответ")
 # нет ни Qwen4, ни 27B → кнопки нет, нажатие не падает
 B.LLM_ENGINE = "ollama"; SENT.clear(); EDITS.clear(); LL["bodies"].clear()
 B.handle_button({"id": "1", "data": "deep", "from": {"id": 1}, "message": {"chat": {"id": 555}, "message_id": 3}})
@@ -844,16 +849,57 @@ B.LLM_ENGINE = "llamacpp"
 check("комната ИИ: issue_chat_once отвечает через issue_ask, а прямой ollama_chat с DEEP_MODEL остаётся только в сдвоенном мозге",
       "ans = issue_ask(msgs" in src_t and src_t.count("ollama_chat(msgs, keep_alive=0, think=False, temperature=0.7, num_predict=700, model=DEEP_MODEL") == 1)
 
-# 14.11 настройки: Qwen4 35B, Gemma — запасная; нет сервера — как раньше
+# 14.11 настройки: кто отвечает и на каком движке. Второй модели ещё нет — без «обычная / без цензуры»
+def _btxt(kb):
+    return [b["text"] for row in kb["inline_keyboard"] for b in row]
+
+
+def _cbs(kb):
+    return [b.get("callback_data") for row in kb["inline_keyboard"] for b in row]
+
+
 B.STATE["model"] = None; LL["health"] = 200
 txt, kb = B.settings_view()
 kbs = json.dumps(kb, ensure_ascii=False)
-check("настройки: Qwen4 жив → «Модель: Qwen4 35B (запасная — Gemma 4 12B)», кнопка «🧠 Модель: Qwen4 35B»",
-      "Модель: Qwen4 35B (запасная — Gemma 4 12B)" in txt and "🧠 Модель: Qwen4 35B" in kbs and "gemma4:12b" not in kbs, txt[:80])
+check("настройки: Qwen4 жив, второй модели нет → «Модель: Qwen4 35B — llama.cpp»",
+      "Модель: Qwen4 35B — llama.cpp" in txt and "🧠 Модель: Qwen4 35B — llama.cpp" in kbs and "gemma4:12b" not in kbs
+      and "обычная" not in txt and "без цензуры" not in txt, txt[:120])
+mv, mk = B.models_view()
+check("список: первая строка «● Qwen4 35B — llama.cpp» — это текст, не кнопка",
+      mv.startswith("Какая модель отвечает:\n● Qwen4 35B — llama.cpp\n\nЗапасные модели (Ollama)")
+      and not any(t.startswith("●") for t in _btxt(mk)), mv)
+check("список: bge-m3 нет (это поиск по базе), Gemma и Qwen 9B на месте, авто подписана запасной без точки",
+      "bge" not in json.dumps(mk, ensure_ascii=False) and _cbs(mk)[:3] == ["model:gemma4:12b", "model:qwen3.5:9b", "model:auto"]
+      and "🔄 Авто (лучшая из списка) — запасная" in _btxt(mk) and "●" not in " ".join(_btxt(mk)), _btxt(mk))
+check("поиск по базе не тронут: эмбеддинг по-прежнему bge-m3", B.EMBED_MODEL == "bge-m3")
+# выбор запасной кнопкой как раньше
+B.handle_button({"id": "m1", "data": "model:qwen3.5:9b", "from": {"id": 1}, "message": {"chat": {"id": 555}, "message_id": 3}})
+mv, mk = B.models_view()
+check("кнопка запасной ставит qwen3.5:9b и подписывает её «запасная», точка остаётся у Qwen4",
+      B.STATE["model"] == "qwen3.5:9b" and "qwen3.5:9b — запасная" in _btxt(mk)
+      and "● Qwen4 35B — llama.cpp" in mv and not any("●" in t for t in _btxt(mk)), _btxt(mk))
+B.handle_button({"id": "m2", "data": "model:bge-m3:latest", "from": {"id": 1}, "message": {"chat": {"id": 555}, "message_id": 3}})
+check("кнопка bge-m3 разговорную модель не меняет", B.STATE["model"] == "qwen3.5:9b" and B.cur_model() == "qwen3.5:9b")
+B.handle_button({"id": "m3", "data": "model:auto", "from": {"id": 1}, "message": {"chat": {"id": 555}, "message_id": 3}})
+check("кнопка «Авто» снова снимает ручной выбор запасной", B.STATE["model"] is None and B.cur_model() == "gemma4:12b")
 LL["health"] = 503
 txt, kb = B.settings_view()
-check("настройки: сервер не отвечает → показывается Ollama-модель, как раньше (авто)", "Модель: gemma4:12b (авто)" in txt and "🧠 Модель: gemma4:12b" in json.dumps(kb, ensure_ascii=False), txt[:80])
+mv, mk = B.models_view()
+check("Qwen4 не отвечает → «отвечает запасная из Ollama — Gemma 4 12B», не как будто отвечает Qwen4",
+      "Модель: отвечает запасная из Ollama — Gemma 4 12B (авто)" in txt
+      and "🧠 Модель: отвечает запасная из Ollama — Gemma 4 12B" in json.dumps(kb, ensure_ascii=False)
+      and mv.startswith("Какая модель отвечает:\n● отвечает запасная из Ollama — Gemma 4 12B")
+      and "llama.cpp" not in mv and "Qwen4" not in mv, (txt[:140], mv))
 LL["health"] = 200
+# английские подписи трёх случаев (словарь из репозитория; в тесте бот живёт во временной папке)
+os.makedirs(os.path.join(T, "web"), exist_ok=True)
+shutil.copy(os.path.join(ROOT, "web", "i18n-en.json"), os.path.join(T, "web", "i18n-en.json"))
+B._I18N.clear()
+
+
+def _en_ok(s):
+    t = B._tr_en(s)
+    return not re.search(r"[А-Яа-яЁё]", t), t
 
 # 15. вторая модель (без цензуры): кнопки нет и команда запуска прежняя, пока файла нет;
 # с файлом — кнопка у хозяина, при старте его модель, семье обычная, без прыжков и не посреди ответа
@@ -910,17 +956,58 @@ check("старт mode=normal → обычный файл (LLAMA_MODEL пуст,
       ok is True and started[-1] == "" and B.BRAIN["loaded"] == "normal", started)
 LS.find_server, LS.start_server = _find, _start
 LL["health"] = 200
+# подписи трёх случаев: обычная Qwen4, без цензуры, Qwen4 не отвечает
+B.STATE["model"] = None
+B.BRAIN["pref"] = "normal"
+B.BRAIN["loaded"] = "normal"
+
+
+def _screen():
+    t, k = B.settings_view()
+    v, m = B.models_view()
+    blob = "\n".join([v, t] + _btxt(k) + _btxt(m))
+    ok, en = _en_ok(blob)
+    return t, k, v, m, ok, en
+
+
+txt, kb, mv, mk, ok_en, en = _screen()
+check("обычная Qwen4: «● Qwen4 35B, обычная — llama.cpp», строка не кнопка, кнопка переключения на месте",
+      "Модель: Qwen4 35B, обычная — llama.cpp" in txt
+      and mv.startswith("Какая модель отвечает:\n● Qwen4 35B, обычная — llama.cpp\n\nЗапасные модели (Ollama)")
+      and not any(t.startswith("●") for t in _btxt(mk))
+      and "Модель: обычная" in json.dumps(kb, ensure_ascii=False) and "set:brain" in json.dumps(kb, ensure_ascii=False)
+      and ok_en, (mv, en))
+B.BRAIN["loaded"] = "uncensored"
+txt, kb, mv, mk, ok_en, en = _screen()
+check("без цензуры: «● Qwen4 35B, без цензуры — llama.cpp», кнопка переключения прежняя",
+      "Модель: Qwen4 35B, без цензуры — llama.cpp" in txt
+      and "● Qwen4 35B, без цензуры — llama.cpp" in mv
+      and "Модель: без цензуры" in json.dumps(kb, ensure_ascii=False)
+      and not any(t.startswith("●") for t in _btxt(mk)) and ok_en, (mv, en))
+LL["health"] = 503
+B.BRAIN["loaded"] = None
+B.BRAIN["pref"] = "uncensored"
+txt, kb, mv, mk, ok_en, en = _screen()
+check("Qwen4 не отвечает: «отвечает запасная из Ollama», в списке нет «без цензуры» как отвечающей",
+      "Модель: отвечает запасная из Ollama — Gemma 4 12B (авто)" in txt
+      and mv.startswith("Какая модель отвечает:\n● отвечает запасная из Ollama — Gemma 4 12B")
+      and "без цензуры" not in mv and "llama.cpp" not in mv and "● Qwen4" not in mv and ok_en, (mv, en))
+LL["health"] = 200
 # кнопка
 B.BRAIN["loaded"] = "uncensored"
 kb15 = json.dumps(B.settings_view()[1], ensure_ascii=False)
 check("настройки: кнопка «Модель: без цензуры», пока загружена она",
       "Модель: без цензуры" in kb15 and "set:brain" in kb15)
 B.STUDIO = True
-check("STUDIO=1 даже с файлом: кнопки нет и вторая модель выключена",
-      B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False))
+st15, kb15v = B.settings_view()
+check("STUDIO=1 даже с файлом: кнопки нет, «без цензуры» в строке модели не появляется",
+      B.uncensored_on() is False and "set:brain" not in json.dumps(kb15v, ensure_ascii=False) and "без цензуры" not in st15, st15[:120])
 B.STUDIO = False
 B.LLM_ENGINE = "ollama"
+mv_ol, _mk_ol = B.models_view()
 check("движок ollama даже с файлом: кнопки нет", B.uncensored_on() is False and "set:brain" not in json.dumps(B.settings_view()[1], ensure_ascii=False))
+check("движок ollama: модели списка отвечают сами, это не запасные и не «без цензуры»",
+      "Запасные" not in mv_ol and "без цензуры" not in mv_ol and mv_ol.startswith("Какая модель отвечает:\n● ") and "Ollama" in mv_ol, mv_ol)
 B.LLM_ENGINE = "llamacpp"
 # кому какая модель. brain_switch подменён — сервер не перезапускаем
 switched = []

@@ -201,6 +201,65 @@ B.ollama_chat = fake_group
 run("группа", B.handle, msg(OWNER, "сделай программу на компьютере", chat=-100500) | {"chat": {"id": -100500, "type": "supergroup"}})
 check("группа: инструмента нет", all("hands" not in (n or []) for n in seen_gr), str(seen_gr)[:200])
 
+# --- 09.12: «проверь стойкость вай-фая» — руки включаются, netsh/ipconfig без «да», под ответом нет чужих цитат и кнопок
+for t in ("проверь стойкость вай фая", "Проверь мой wi-fi на стойкость", "какой у меня IP", "посмотри, что грузит видеокарту",
+          "узнай, сколько места на диске C", "проверь сеть на ноуте"):
+    check("руки включаются: " + t, bool(B.HANDS_ASK.search(t)))
+for t in ("как дела", "проверь этот договор", "посмотри сцену 12", "что такое стойкость пароля", "расскажи про wi-fi 7"):
+    check("руки не нужны: " + t, not B.HANDS_ASK.search(t))
+for c in ('netsh wlan show interfaces', 'netsh wlan show profile name="Дом" key=clear', "ipconfig /all", "ipconfig", "systeminfo",
+          "tasklist", "nvidia-smi", "nvidia-smi --query-gpu=memory.used --format=csv", r"C:\Windows\System32\netsh.exe wlan show profiles"):
+    check("только смотрит, без «да»: " + c, B.hands_run_risk(c) == "", B.hands_run_risk(c))
+for c in ("netsh wlan delete profile name=Дом", "netsh advfirewall set allprofiles state off", "netsh wlan set hostednetwork mode=allow",
+          "ipconfig /release", "ipconfig /flushdns", "nvidia-smi -r", "nvidia-smi -pl 50", "taskkill /F /IM python.exe", "shutdown /s"):
+    try:
+        r_ = B.hands_run_risk(c)
+    except ValueError as e:
+        r_ = "отказ: " + str(e)
+    check("меняет — спросит «да» или откажет: " + c, r_ != "", "риск пустой")
+
+fake = os.path.join(D, "fakebin")
+os.makedirs(fake, exist_ok=True)
+open(os.path.join(fake, "netsh"), "w").write("#!/bin/sh\necho \"SSID : Дом\"\necho \"Проверка подлинности : WPA2-Personal\"\n")
+os.chmod(os.path.join(fake, "netsh"), 0o755)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+drop()
+seen_w = {"n": 0, "tools": [], "tool": ""}
+
+
+def fake_wifi(messages, *a, **k):
+    names = [t.get("function", {}).get("name") for t in (k.get("tools") or [])]
+    seen_w["tools"].append(names)
+    if "hands" in names and seen_w["n"] == 0:
+        seen_w["n"] += 1
+        return {"content": "", "tool_calls": [{"function": {"name": "hands", "arguments": {"action": "run", "command": "netsh wlan show interfaces"}}}]}
+    seen_w["tool"] = "\n".join(str(m.get("content")) for m in messages if m.get("role") == "tool")
+    return {"content": "Сеть «Дом» на WPA2-Personal — это нормально.", "tool_calls": []}
+
+
+B.ollama_chat = fake_wifi
+new = run("вай-фай", B.handle, msg(OWNER, "проверь стойкость вай фая"))
+check("вай-фай: у модели были руки", any("hands" in (n or []) for n in seen_w["tools"]), str(seen_w["tools"])[:200])
+check("вай-фай: netsh запустился сразу, без «да»", "WPA2-Personal" in seen_w["tool"] and not B.HANDS_PENDING, seen_w["tool"][:200])
+check("вай-фай: ответ по результату", "WPA2" in said(new), said(new)[:200])
+drop()
+
+# цитата под ответом: число целиком. «192.168» из адреса роутера ≠ «192.168.153.1» из руководства камеры
+B.KB["chunks"] = B.KB.get("chunks", []) + [{"src": "ARRI/руководство.pdf", "text": "Network setup. The WiFi IP is set to 192.168.153.1 by default. Use the web remote."}]
+check("число целиком: 192.168 ≠ 192.168.153.1", not B.num_whole("192.168", "The WiFi IP is set to 192.168.153.1 by default"))
+check("число целиком: само 192.168.153.1", B.num_whole("192.168.153.1", "The WiFi IP is set to 192.168.153.1 by default"))
+check("число целиком: 169 984,24 в сумме", B.num_whole("169 984,24", "обеспечение 169 984,24 ₽"))
+c1 = B.kb_cite("Зайди в роутер: 192.168.1.1 или 192.168.0.1, там раздел Wi-Fi и тип шифрования.", ["ARRI/руководство.pdf"])
+check("вопрос про домашний Wi-Fi: руководство камеры не цитируем", c1 == [], str(c1)[:200])
+c2 = B.kb_cite("По умолчанию у камеры адрес 192.168.153.1.", ["ARRI/руководство.pdf"])
+check("вопрос про камеру: цитата на месте", c2 and "192.168.153.1" in c2[0][1], str(c2)[:200])
+for t in ("проверь стойкость вай фая", "проверь договор", "посмотри, что на ноуте"):
+    check("кнопки разбора сценария нет: " + t, not B.SCENE_BTN_RX.search(t))
+for t in ("проверь сценарий на расхождения", "в каких сценах есть оружие", "сверка реквизита", "проверь разметку серии 3"):
+    check("кнопка разбора сценария есть: " + t, bool(B.SCENE_BTN_RX.search(t)))
+src_ = open(os.path.join(os.path.dirname(os.path.abspath(B.__file__)), "bot.py"), encoding="utf-8").read()
+check("второе мнение только при цитате или точном вопросе", "if kb_msg and (cited or exact or wants_exact(text)) and" in src_)
+
 print("РУКИ: провалов", len(FAIL))
 for f in FAIL:
     print("  ✗", f)

@@ -224,5 +224,19 @@ finally:
 _cv = re.search(r'^CODE_VERSION = "([\d.]+)"', open(os.path.join(ROOT, "bot.py"), encoding="utf-8").read(), re.M).group(1)
 _nv = re.search(r'!define VERSION "([\d.]+)"', open(os.path.join(ROOT, "studio", "setup", "tiberius-studio.nsi"), encoding="utf-8").read()).group(1)
 check("версия установщика (.nsi) = CODE_VERSION — иначе Tiberius-Setup-<старая>.exe", _cv == _nv, f"{_nv} != {_cv}")
+# 09.12: подписанный выпуск обновлял bot.py, а свои модули бота (stats.py) — нет: у автора «Приборы» в программе были пустые
+import re as _re, importlib as _il
+_rel = _il.import_module("release")
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_src = open(os.path.join(_root, "bot.py"), encoding="utf-8").read() + open(os.path.join(_root, "app.py"), encoding="utf-8").read()
+_own = [f[:-3] for f in os.listdir(_root) if f.endswith(".py") and f not in ("bot.py", "test_bench.py")]
+_used = sorted(m for m in _own if _re.search(r"(?m)^\s*(import|from)\s+" + m + r"\b|import " + m + " as", _src))
+_miss = [m + ".py" for m in _used if m + ".py" not in _rel.FILES]
+check("свои модули бота входят в выпуск: " + ", ".join(_used), not _miss, "нет в FILES: " + ", ".join(_miss))
+_code = _re.search(r"CODE_FILES = \(([^)]*)\)", open(os.path.join(_root, "bot.py"), encoding="utf-8").read(), _re.S).group(1)
+_py = [x for x in _re.findall(r'"([^"]+\.pyw?)"', _code)]
+_miss2 = [x for x in _py if x not in _rel.FILES]
+check("всё .py из «Обновиться с GitHub» есть и в подписанном выпуске", not _miss2, ", ".join(_miss2))
+
 print("ОБНОВЛЕНИЯ ПО СОГЛАСИЮ: провалов", len(PROB), PROB)
 os._exit(1 if PROB else 0)
