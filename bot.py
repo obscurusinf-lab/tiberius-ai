@@ -29,7 +29,7 @@ TOKEN = ENV.get("TELEGRAM_TOKEN", "")
 # Тиберий для студии: без Telegram — только приложение (переписка не уходит в облако Telegram)
 TG_ON = bool(TOKEN) and ENV.get("TELEGRAM_ENABLED", "1") != "0"
 STUDIO = ENV.get("STUDIO") == "1"  # установка у заказчика: без личных штук автора (Мастерская, режим игры, GitHub)
-CODE_VERSION = "1.4.87"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
+CODE_VERSION = "1.4.88"  # версия кода для обновлений у заказчиков (studio/release.py берёт её отсюда)
 UPDATE_URL = ENV.get("UPDATE_URL", "").rstrip("/")  # сервер обновлений автора; у заказчика пишет установщик
 def upd_on():
     """проверять обновления на сервере автора — только если человек это включил (UPDATE_CHECK=0 — выключено)"""
@@ -928,7 +928,9 @@ def chat_messages(sysmsg, history, tail=None):
 LLAMA = {"proc": None, "fail": 0.0, "starting": False, "told": 0.0, "fb": 0, "lock": threading.Lock()}
 # Вторая модель (без цензуры) — только личный Тиберий и только если файл лежит на месте. В 12 ГБ обе сразу не влезают.
 BRAIN_CV = threading.Condition()
-BRAIN = {"pref": None, "loaded": None, "owner_at": 0.0, "other_at": 0.0, "busy": 0, "switching": False, "hold_until": 0.0, "note": None}
+BRAIN = {"pref": None, "loaded": None, "owner_at": 0.0, "other_at": 0.0, "busy": 0, "switching": False, "hold_until": 0.0, "note": None,
+         "unc_fail": 0.0}  # unc_fail — когда модель без цензуры последний раз не поднялась (полчаса не пробуем её сами)
+UNC_RETRY = 1800
 UNCENSORED_NAME = "Qwen4-35B-A3B-Uncensored-AD-IQ3_S.gguf"
 
 
@@ -1236,6 +1238,15 @@ def brain_pref():
     return BRAIN["pref"]
 
 
+def brain_pref_now():
+    """выбор хозяина с поправкой: модель без цензуры недавно не поднялась — полчаса сами её не пробуем, ставим обычную
+    (кнопка «Модель» пробует всё равно)"""
+    p = brain_pref()
+    if p == "uncensored" and time.time() - BRAIN.get("unc_fail", 0.0) < UNC_RETRY:
+        return "normal"
+    return p
+
+
 def brain_save(pref):
     BRAIN["pref"] = pref if pref in ("normal", "uncensored") else "uncensored"
     d = os.path.join(HERE, "llm")
@@ -1255,7 +1266,7 @@ def _llama_mode(mode):
         return "normal"
     if mode == "uncensored":
         return "uncensored"
-    return brain_pref()
+    return brain_pref_now()
 
 
 def _kick_mode():
@@ -1266,7 +1277,7 @@ def _kick_mode():
     uid = getattr(CUR, "uid", None)
     if uid is not None and not is_admin(uid):
         return "normal"
-    return brain_pref()
+    return brain_pref_now()
 
 
 def llama_server_cfg(mode=None):
@@ -1299,44 +1310,162 @@ def llama_loaded():
     return "normal" if llama_ok() else None
 
 
+def gpu_mem():
+    """(свободно, всего) МБ видеопамяти по nvidia-smi; None — не узнали (нет NVIDIA или nvidia-smi)"""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, creationflags=NOWIN).stdout
+        free, total = (int(float(x)) for x in out.strip().splitlines()[0].split(","))
+        return free, total
+    except Exception:
+        return None
+
+
+def llama_wait_vram(sec=30):
+    """перед запуском Qwen4 дождаться свободной видеопамяти. Закрытый llama-server и выгружаемая Gemma отдают её не сразу,
+    а запуск в занятую — CUDA out of memory и откат на Gemma (ноут, 09.12.2026: сервер закрыли за 4 с до нового запуска).
+    Нужно по умолчанию — всё, кроме 2,5 ГБ (рабочий стол и мелочь); LLAMA_NEED_MB в .env — своё. → True, если дождались"""
+    try:
+        need_env = int(ENV.get("LLAMA_NEED_MB") or 0)
+    except ValueError:
+        need_env = 0
+    end, told = time.time() + sec, False
+    while True:
+        g = gpu_mem()
+        if g is None:
+            return True
+        free, total = g
+        need = need_env or total - 2500
+        if free >= need:
+            if told:
+                log(f"мозг Qwen4: видеопамять освободилась — свободно {free} МБ")
+            return True
+        if time.time() >= end:
+            log(f"мозг Qwen4: видеопамять так и не освободилась — свободно {free} из {total} МБ, нужно ~{need}; запускаю всё равно")
+            return False
+        if not told:
+            told = True
+            log(f"мозг Qwen4: жду видеопамять — свободно {free} из {total} МБ, нужно ~{need}")
+        time.sleep(1)
+
+
+def _kill_pids(pids):
+    for pid in pids:
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=15, creationflags=NOWIN)
+            else:
+                os.kill(pid, 9)
+        except Exception:
+            pass
+
+
+def llama_orphans(exe):
+    """llama-server из этой же папки, но не наш: прошлый бот запустил его и вышел (обновление перезапустило бота посреди загрузки).
+    Он держит видеопамять, и наш новый сервер падает. → [pid]"""
+    mine = getattr(LLAMA.get("proc"), "pid", None)
+    try:
+        if os.name == "nt":
+            q = exe.replace("'", "''")
+            ps = ("Get-CimInstance Win32_Process -Filter \"Name='llama-server.exe'\" | "
+                  f"Where-Object {{ $_.ExecutablePath -eq '{q}' }} | ForEach-Object {{ $_.ProcessId }}")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30, creationflags=NOWIN).stdout
+        else:
+            out = subprocess.run(["pgrep", "-f", re.escape(exe)], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return []
+    return [int(x) for x in out.split() if x.isdigit() and int(x) not in (mine, os.getpid())]
+
+
+def llama_log_err():
+    """последняя строка с ошибкой из llm/llama-server.log — коротко, для журнала и сообщения хозяину"""
+    try:
+        with open(os.path.join(HERE, "llm", "llama-server.log"), "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 6000))
+            tail = f.read().decode("utf-8", "replace").splitlines()
+        tail = tail[max((i for i, ln in enumerate(tail) if ln.startswith("==== ")), default=0):]
+        errs = [ln.strip() for ln in tail if re.search(r"error|out of memory|failed", ln, re.I)]
+        return errs[0][-200:] if errs else ""
+    except OSError:
+        return ""
+
+
 def llama_start(wait=600, mode=None):
     """поднять llama-server (команда — из llm_switch.py) и ждать готовности. → True, если отвечает.
-    mode — normal | uncensored | None. Уже живой сервер не перезапускает: это делает brain_switch"""
+    mode — normal | uncensored | None. Уже живой сервер не перезапускает: это делает brain_switch.
+    Перед запуском: подхватить или закрыть сервер, оставшийся от прошлого бота, и дождаться свободной видеопамяти.
+    Модель без цензуры не поднялась — сразу обычная, а не Gemma (и полчаса без повторных попыток)"""
     if llama_ok():
         return True
     with LLAMA["lock"]:
         if llama_ok():
             return True
-        picked = None
-        try:
-            if HERE not in sys.path:
-                sys.path.insert(0, HERE)
-            import llm_switch as LS
-            cfg, picked = llama_server_cfg(mode)
-            exe = LS.find_server(cfg)
-            if cfg.get("mmproj") and not LS.mmproj_path(cfg):
-                log("мозг Qwen4: LLAMA_MMPROJ указан, но файла нет —", cfg["mmproj"], "— запускаю без зрения, картинки смотрит Gemma")
-            if not exe or not os.path.exists(LS.model_path(cfg)):
-                log("мозг Qwen4: llama.cpp или модель не установлены — запусти llm-qwen4.bat. Пока отвечает Gemma")
+        tried = []
+        while True:
+            picked = None
+            try:
+                if HERE not in sys.path:
+                    sys.path.insert(0, HERE)
+                import llm_switch as LS
+                cfg, picked = llama_server_cfg(mode)
+                exe = LS.find_server(cfg)
+                if cfg.get("mmproj") and not LS.mmproj_path(cfg):
+                    log("мозг Qwen4: LLAMA_MMPROJ указан, но файла нет —", cfg["mmproj"], "— запускаю без зрения, картинки смотрит Gemma")
+                if not exe or not os.path.exists(LS.model_path(cfg)):
+                    log("мозг Qwen4: llama.cpp или модель не установлены — запусти llm-qwen4.bat. Пока отвечает Gemma")
+                    LLAMA["fail"] = time.time()
+                    return False
+                orphans = llama_orphans(exe)
+                if orphans:
+                    log("мозг Qwen4: от прошлого запуска остался llama-server (pid", ", ".join(map(str, orphans)) + ") — жду, пока догрузится")
+                    if _wait(llama_ok, 180):
+                        got = llama_loaded()
+                        if picked in (None, got):
+                            BRAIN["loaded"] = got
+                            log("мозг Qwen4: подхватил сервер от прошлого запуска —", "без цензуры" if got == "uncensored" else "обычная")
+                            return True
+                    log("мозг Qwen4: закрываю сервер от прошлого запуска — нужна другая модель или он не поднялся")
+                    _kill_pids(orphans)
+                ollama_free_llms()  # Gemma/9B после запасного ответа держат видеопамять — Qwen4 с зрением рядом с ними падает
+                llama_wait_vram()
+                log("мозг Qwen4: запускаю llama-server на", LLAMA_URL + (" (без цензуры)" if picked == "uncensored" else ""))
+                LLAMA["proc"] = LS.start_server(cfg, exe)
+            except Exception as e:
+                log("мозг Qwen4: не запустил llama-server —", e)
                 LLAMA["fail"] = time.time()
                 return False
-            ollama_free_llms()  # Gemma/9B после запасного ответа держат видеопамять — Qwen4 с зрением рядом с ними падает
-            log("мозг Qwen4: запускаю llama-server на", LLAMA_URL + (" (без цензуры)" if picked == "uncensored" else ""))
-            LLAMA["proc"] = LS.start_server(cfg, exe)
-        except Exception as e:
-            log("мозг Qwen4: не запустил llama-server —", e)
+            t = time.time()
+            ok = _wait(lambda: llama_ok() or (LLAMA["proc"] is not None and LLAMA["proc"].poll() is not None), wait) and llama_ok()
+            if ok:
+                BRAIN["loaded"] = picked if picked in ("normal", "uncensored") else "normal"
+                log("мозг Qwen4: llama-server готов за", round(time.time() - t), "с")
+                ollama_free_llms()  # пока ждали запуск, запасной ответ мог снова загрузить Gemma
+                return True
+            err = llama_log_err()
+            tried.append(picked)
+            if picked == "uncensored" and "normal" not in tried:
+                BRAIN["unc_fail"] = time.time()
+                p = LLAMA.get("proc")
+                if p is not None and p.poll() is None:
+                    _kill_pids([p.pid])
+                log("мозг Qwen4: модель без цензуры не поднялась" + (f" ({err})" if err else "") + " — ставлю обычную; сам её не пробую полчаса")
+                try:
+                    kb_tell_owner("Модель без цензуры не поднялась" + (f": {err}" if err else "") +
+                                  ". Работаю на обычном Qwen4; снова попробую через полчаса или по кнопке «Модель» в настройках.")
+                except Exception:
+                    pass
+                mode = "normal"
+                continue
             LLAMA["fail"] = time.time()
+            log("мозг Qwen4: llama-server не поднялся" + (f" ({err})" if err else "") + " (см. llm/llama-server.log) — отвечает Gemma")
             return False
-        t = time.time()
-        ok = _wait(lambda: llama_ok() or (LLAMA["proc"] is not None and LLAMA["proc"].poll() is not None), wait) and llama_ok()
-        if ok:
-            BRAIN["loaded"] = picked if picked in ("normal", "uncensored") else "normal"
-            log("мозг Qwen4: llama-server готов за", round(time.time() - t), "с")
-            ollama_free_llms()  # пока ждали запуск, запасной ответ мог снова загрузить Gemma
-        else:
-            LLAMA["fail"] = time.time()
-            log("мозг Qwen4: llama-server не поднялся (см. llm/llama-server.log) — отвечает Gemma")
-        return ok
+
+
+def llama_loading():
+    """мозг сейчас грузится: наш llama-server запущен, но ещё не отвечает"""
+    p = LLAMA.get("proc")
+    return bool(LLAMA.get("starting")) or (p is not None and p.poll() is None and not llama_ok())
 
 
 def llama_kick():
@@ -1381,7 +1510,7 @@ def _brain_want(uid):
     Время этого человека уже отмечено. Обе модели в память не лезут, поэтому чужая недавняя реплика держит ту, что уже загружена"""
     if time.time() < BRAIN["hold_until"]:
         return None
-    want = brain_pref() if is_admin(uid) else "normal"
+    want = brain_pref_now() if is_admin(uid) else "normal"
     if not llama_ok():
         return None  # сервер лежит — llama_kick поднимет модель этого человека, этот ответ уйдёт на Gemma
     if llama_loaded() == want:
@@ -1445,10 +1574,11 @@ def brain_switch(mode, wait=False, chat=None):
             wait_s = 900
         ok = llama_start(wait=wait_s, mode=mode)
         if ok:
-            BRAIN["loaded"] = mode
             BRAIN["note"] = None
-            log("мозг Qwen4: теперь", "без цензуры" if mode == "uncensored" else "обычная")
-        return bool(ok)
+            got = BRAIN["loaded"] or mode
+            log("мозг Qwen4: теперь", "без цензуры" if got == "uncensored" else "обычная")
+            return got == mode
+        return False
     finally:
         if mine:
             with BRAIN_CV:
@@ -11684,7 +11814,7 @@ def main():
     offset = 0
     me = os.path.abspath(__file__)
     born = os.path.getmtime(me)
-    changed_at = [0.0]
+    changed_at = [0.0, False]
     dump_flag = os.path.join(HERE, "dump.now")
     while True:
         try:
@@ -11707,7 +11837,11 @@ def main():
             stuck = changed_at[0] and ACTIVE[0] > 0 and time.time() - changed_at[0] > 600
             if stuck:
                 log("bot.py обновлён, а", ACTIVE[0], "запрос(ов) висят больше 10 минут — перезапускаюсь всё равно")
-            if changed_at[0] and (ACTIVE[0] == 0 or stuck):  # bot.py заменили — выходим, когда никто не ждёт ответа
+            brain_wait = changed_at[0] and time.time() - changed_at[0] < 300 and llama_loading()
+            if brain_wait and not changed_at[1]:
+                changed_at[1] = True
+                log("bot.py обновлён — перезапущусь, когда догрузится мозг Qwen4")
+            if changed_at[0] and (ACTIVE[0] == 0 or stuck) and not brain_wait:  # bot.py заменили — выходим, когда никто не ждёт ответа
                 if offset:
                     tg("getUpdates", http_timeout=15, offset=offset, timeout=0)  # подтвердить обработанные
                 log("bot.py обновлён — перезапуск")

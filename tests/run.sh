@@ -40,6 +40,7 @@ echo "== руки: песочница, подтверждение, только 
 echo "== приборы: скорость ответов из цифр серверов, железо, /stats"; python3 statstest.py | grep -v "^OK"
 echo "== рисовалка: почему ComfyUI не работает, кнопка запуска, COMFY_AT_BOOT"; python3 comfytest.py | grep -v "^OK"
 echo "== режим тишины: закрывает и llama-server с Qwen4"; python3 quiettest.py | grep -v "^OK"
+echo "== запуск мозга: видеопамять, сервер от прошлого бота, без цензуры → обычная"; python3 brainstarttest.py | grep -v "^OK"
 echo "== туннель: только разрешённые команды Ollama"; python3 tunneltest.py | grep -v "^OK"
 echo "== гонки: файлы пользователей под замком, замок видеокарты с таймаутом"; python3 racetest.py | grep -v "^OK"
 echo "== установщик: pip переживает обрыв связи"; python3 piptest.py | grep -v "^OK"
